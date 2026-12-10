@@ -17,7 +17,6 @@ import {
   Image,
   Loader2,
   RefreshCw,
-  Settings2,
   Sparkles,
   Terminal,
   ThumbsDown,
@@ -51,7 +50,6 @@ interface OutputConsoleProps {
   communityOptIn: boolean;
   onToggleCommunityOptIn: (enabled: boolean) => void;
   communityEndpoint: string;
-  onChangeCommunityEndpoint: (url: string) => void;
   onSyncCommunity: () => Promise<{ ok: boolean; added: number; error?: string }>;
 }
 
@@ -79,7 +77,6 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   communityOptIn,
   onToggleCommunityOptIn,
   communityEndpoint,
-  onChangeCommunityEndpoint,
   onSyncCommunity,
 }) => {
   const [copiedField, setCopiedField] = useState<CopyTarget>(null);
@@ -87,7 +84,6 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [extendTarget, setExtendTarget] = useState<'drop2' | 'outro' | null>(null);
   const [epPack, setEpPack] = useState<EpReleasePack | null>(null);
-  const [cloudConfigOpen, setCloudConfigOpen] = useState(false);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
 
@@ -774,52 +770,32 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                   <span>Condividi 👍 con Community (Anonimo)</span>
                 </label>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setSyncingCloud(true);
-                      setCloudStatus(null);
-                      try {
-                        const res = await onSyncCommunity();
-                        setCloudStatus(
-                          res.ok
-                            ? `+${res.added} Gold sync`
-                            : res.error || 'Errore sync'
-                        );
-                      } finally {
-                        setSyncingCloud(false);
-                      }
-                    }}
-                    disabled={syncingCloud || !communityEndpoint.trim()}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D1017] hover:bg-[#161B26] border border-[#1E2433] hover:border-cyan-500/40 px-2 py-1 font-mono text-[10px] text-cyan-300 disabled:opacity-40 cursor-pointer"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${syncingCloud ? 'animate-spin' : ''}`} />
-                    Sync Cloud
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCloudConfigOpen((v) => !v)}
-                    title="Configura URL Cloudflare Worker"
-                    className="rounded-lg bg-[#0D1017] border border-[#1E2433] p-1 text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setSyncingCloud(true);
+                    setCloudStatus(null);
+                    try {
+                      const res = await onSyncCommunity();
+                      setCloudStatus(
+                        res.ok
+                          ? `+${res.added} Gold sync`
+                          : res.error || 'Errore sync'
+                      );
+                    } finally {
+                      setSyncingCloud(false);
+                    }
+                  }}
+                  disabled={syncingCloud || !communityEndpoint.trim()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D1017] hover:bg-[#161B26] border border-[#1E2433] hover:border-cyan-500/40 px-2 py-1 font-mono text-[10px] text-cyan-300 disabled:opacity-40 cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${syncingCloud ? 'animate-spin' : ''}`} />
+                  Sync Cloud
+                </button>
               </div>
 
               {cloudStatus && (
                 <p className="font-mono text-[10px] text-cyan-300">{cloudStatus}</p>
-              )}
-
-              {cloudConfigOpen && (
-                <input
-                  type="url"
-                  value={communityEndpoint}
-                  onChange={(e) => onChangeCommunityEndpoint(e.target.value)}
-                  placeholder="https://producer-electro-community.tuo-account.workers.dev"
-                  className="w-full rounded-lg bg-[#0D1017] border border-[#1E2433] focus:border-cyan-400/60 px-2.5 py-1.5 font-mono text-[10px] text-slate-200 placeholder:text-slate-600 outline-none"
-                />
               )}
             </div>
           </div>

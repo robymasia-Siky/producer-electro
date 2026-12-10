@@ -36,7 +36,6 @@ import {
   fetchCommunityGold,
   loadCommunityEndpoint,
   loadCommunityOptIn,
-  saveCommunityEndpoint,
   saveCommunityOptIn,
   submitGoldToCommunity,
 } from './utils/communitySync.ts';
@@ -146,7 +145,7 @@ export default function App() {
   const [communityOptIn, setCommunityOptIn] = useState<boolean>(() =>
     loadCommunityOptIn()
   );
-  const [communityEndpoint, setCommunityEndpoint] = useState<string>(() =>
+  const [communityEndpoint] = useState<string>(() =>
     loadCommunityEndpoint()
   );
   const [tapFlash, setTapFlash] = useState(false);
@@ -616,10 +615,6 @@ export default function App() {
                 saveCommunityOptIn(enabled);
               }}
               communityEndpoint={communityEndpoint}
-              onChangeCommunityEndpoint={(url) => {
-                setCommunityEndpoint(url);
-                saveCommunityEndpoint(url);
-              }}
               onSyncCommunity={handleSyncCommunity}
             />
           </div>
