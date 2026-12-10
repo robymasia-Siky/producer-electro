@@ -10,12 +10,12 @@ import type {
 const OPT_IN_KEY = 'producer-electro-community-optin-v1';
 const ENDPOINT_KEY = 'producer-electro-community-url-v1';
 
-// Optional default URL if baked in at build time via VITE_COMMUNITY_API_URL
+// Public Community Worker URL (Cloudflare Workers + D1)
 const DEFAULT_COMMUNITY_URL =
   (typeof import.meta !== 'undefined' &&
     (import.meta as unknown as { env?: Record<string, string> }).env
       ?.VITE_COMMUNITY_API_URL) ||
-  '';
+  'https://producer-electro-community.robymasia-studio.workers.dev';
 
 export function loadCommunityOptIn(): boolean {
   try {
