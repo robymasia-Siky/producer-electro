@@ -30,7 +30,16 @@ import {
   loadLearnedExamples,
   promoteToLearnedExample,
   removeLearnedByStylePrompt,
+  saveLearnedExamples,
 } from './utils/learningEngine.ts';
+import {
+  fetchCommunityGold,
+  loadCommunityEndpoint,
+  loadCommunityOptIn,
+  saveCommunityEndpoint,
+  saveCommunityOptIn,
+  submitGoldToCommunity,
+} from './utils/communitySync.ts';
 import type {
   FeedbackVote,
   GeneratedPromptResult,
@@ -134,6 +143,12 @@ export default function App() {
     loadLearnedExamples()
   );
   const [currentVote, setCurrentVote] = useState<FeedbackVote>(null);
+  const [communityOptIn, setCommunityOptIn] = useState<boolean>(() =>
+    loadCommunityOptIn()
+  );
+  const [communityEndpoint, setCommunityEndpoint] = useState<string>(() =>
+    loadCommunityEndpoint()
+  );
   const [tapFlash, setTapFlash] = useState(false);
   const tapTimesRef = useRef<number[]>([]);
 
@@ -350,14 +365,37 @@ export default function App() {
       setCurrentVote(vote);
       if (vote === 'up') {
         setLearnedExamples((prev) => promoteToLearnedExample(config, result, prev));
+        if (communityOptIn && communityEndpoint.trim()) {
+          const score = quality?.overallScore ?? 85;
+          submitGoldToCommunity(communityEndpoint, config, result, score).catch(() => {});
+        }
       } else {
         setLearnedExamples((prev) =>
           removeLearnedByStylePrompt(result.stylePrompt, prev)
         );
       }
     },
-    [config, result]
+    [communityEndpoint, communityOptIn, config, quality, result]
   );
+
+  const handleSyncCommunity = useCallback(async () => {
+    const res = await fetchCommunityGold(communityEndpoint, config.subGenre);
+    if (!res.ok) return { ok: false, added: 0, error: res.error };
+
+    let addedCount = 0;
+    setLearnedExamples((prev) => {
+      const existingSet = new Set(prev.map((e) => e.stylePrompt.trim().toLowerCase()));
+      const fresh = res.items.filter(
+        (item) => !existingSet.has(item.stylePrompt.trim().toLowerCase())
+      );
+      addedCount = fresh.length;
+      if (fresh.length === 0) return prev;
+      const merged = [...prev, ...fresh].slice(0, 200);
+      saveLearnedExamples(merged);
+      return merged;
+    });
+    return { ok: true, added: addedCount };
+  }, [communityEndpoint, config.subGenre]);
 
   const handleExportDataset = useCallback(async () => {
     const jsonl = exportQLoRADatasetJsonl(learnedExamples);
@@ -572,6 +610,17 @@ export default function App() {
               onVote={handleVote}
               learnedCount={learnedExamples.length}
               onExportDataset={handleExportDataset}
+              communityOptIn={communityOptIn}
+              onToggleCommunityOptIn={(enabled) => {
+                setCommunityOptIn(enabled);
+                saveCommunityOptIn(enabled);
+              }}
+              communityEndpoint={communityEndpoint}
+              onChangeCommunityEndpoint={(url) => {
+                setCommunityEndpoint(url);
+                saveCommunityEndpoint(url);
+              }}
+              onSyncCommunity={handleSyncCommunity}
             />
           </div>
         </div>
