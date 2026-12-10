@@ -19,6 +19,17 @@
 
 ---
 
+## Community-Driven Collective Intelligence
+
+> **Più siamo, più diventa intelligente.**  
+> *Producer Electro è un software open-source pensato per la community dei producer.*
+
+- **Condivisione Anonima (Opt-In):** quando un prompt suona alla grande su Suno v6 o Udio, premi **👍 Funziona (Impara)**. Se attivi la condivisione community, la ricetta musicale anonima (genere, BPM, strumenti, mix e struttura — zero dati personali) arricchisce il database collettivo su **Cloudflare Workers + D1**.
+- **Sync Cloud:** ogni utente può premere **Sync Cloud** per scaricare i migliori **Gold Examples** votati dalla community e rendere subito più preciso il proprio motore AI locale (`producer-ai` / `producer-pro`).
+- **Evoluzione Continua (QLoRA):** più producer usano e votano i prompt, più il dataset collettivo cresce per addestrare versioni sempre più potenti del modello **Producer AI**.
+
+---
+
 ## Key Capabilities
 
 | Module | What It Does |
