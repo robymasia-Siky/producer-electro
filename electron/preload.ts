@@ -1,0 +1,45 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+export interface ElectronAPI {
+  getAppVersion: () => Promise<string>;
+  exportFile: (payload: {
+    defaultName: string;
+    content: string;
+    filters?: { name: string; extensions: string[] }[];
+  }) => Promise<{ saved: boolean; filePath?: string }>;
+  windowMinimize: () => Promise<void>;
+  windowMaximize: () => Promise<boolean>;
+  windowClose: () => Promise<void>;
+  windowIsMaximized: () => Promise<boolean>;
+  getOllamaStatus: () => Promise<unknown>;
+  startOllama: () => Promise<unknown>;
+  listModels: () => Promise<unknown>;
+  pullModel: (modelName: string) => Promise<unknown>;
+  createProModel: (payload: { baseModel: string; goldExamples: unknown[] }) => Promise<unknown>;
+  generatePrompt: (payload: unknown) => Promise<unknown>;
+  generateSparks: (config: unknown) => Promise<unknown>;
+  generateLyricSparks: (config: unknown) => Promise<unknown>;
+  suggestInstruments: (config: unknown) => Promise<unknown>;
+  translateSonicDna: (payload: { query: string; config: unknown }) => Promise<unknown>;
+}
+
+const api: ElectronAPI = {
+  getAppVersion: () => ipcRenderer.invoke('app:get-version'),
+  exportFile: (payload) => ipcRenderer.invoke('app:export-file', payload),
+  windowMinimize: () => ipcRenderer.invoke('window:minimize'),
+  windowMaximize: () => ipcRenderer.invoke('window:maximize'),
+  windowClose: () => ipcRenderer.invoke('window:close'),
+  windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  getOllamaStatus: () => ipcRenderer.invoke('ollama:status'),
+  startOllama: () => ipcRenderer.invoke('ollama:start'),
+  listModels: () => ipcRenderer.invoke('ollama:models'),
+  pullModel: (modelName) => ipcRenderer.invoke('ollama:pull', modelName),
+  createProModel: (payload) => ipcRenderer.invoke('ollama:create-pro', payload),
+  generatePrompt: (payload) => ipcRenderer.invoke('ollama:generate', payload),
+  generateSparks: (config) => ipcRenderer.invoke('ollama:sparks', config),
+  generateLyricSparks: (config) => ipcRenderer.invoke('ollama:lyric-sparks', config),
+  suggestInstruments: (config) => ipcRenderer.invoke('ollama:suggest-instruments', config),
+  translateSonicDna: (payload) => ipcRenderer.invoke('ollama:sonic-dna', payload),
+};
+
+contextBridge.exposeInMainWorld('electronAPI', api);

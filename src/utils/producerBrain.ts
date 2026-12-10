@@ -1,0 +1,769 @@
+import { GENRE_DATABASE } from '../data/genres.ts';
+import { WORLD_INSTRUMENTS } from '../data/instruments.ts';
+import type {
+  EpReleasePack,
+  GeneratedPromptResult,
+  GenreSpec,
+  LanguageOption,
+  MainGenre,
+  MixMasteringState,
+  ProducerConfig,
+  SelectedInstrument,
+  TrackLength,
+} from '../types/producer';
+
+export interface BlendedGenreSpec {
+  title: string;
+  weightedBpm: number;
+  grooveSignature: string;
+  kickBassRelation: string;
+  soundDesignDNA: string;
+  mixProfile: string;
+  isBlended: boolean;
+}
+
+export function blendGenres(
+  primary: GenreSpec,
+  secondary: GenreSpec,
+  primaryPercent: number
+): BlendedGenreSpec {
+  const clamped = Math.max(10, Math.min(90, primaryPercent));
+  const w = clamped / 100;
+  const weightedBpm = Math.round(
+    primary.bpmRange.recommended * w + secondary.bpmRange.recommended * (1 - w)
+  );
+
+  return {
+    title: `${primary.subGenre} (${clamped}%) x ${secondary.subGenre} (${100 - clamped}%) Hybrid`,
+    weightedBpm,
+    grooveSignature: `${primary.grooveSignature}, infused with ${secondary.grooveSignature}`,
+    kickBassRelation: primary.kickBassRelation,
+    soundDesignDNA: `${primary.soundDesignDNA}, layered with ${secondary.soundDesignDNA}`,
+    mixProfile: `${primary.mixProfile}, ${secondary.mixProfile}`,
+    isBlended: true,
+  };
+}
+
+export function fitToCharBudget(parts: string[], maxChars: number): string {
+  const cleaned = parts.map((p) => p.trim()).filter(Boolean);
+  if (cleaned.length === 0) return '';
+
+  const accepted: string[] = [];
+  for (const part of cleaned) {
+    const candidate = accepted.length === 0 ? part : `${accepted.join(', ')}, ${part}`;
+    if (candidate.length <= maxChars) {
+      accepted.push(part);
+    } else if (accepted.length === 0) {
+      // Trim cleanly at word boundary if even the first part exceeds maxChars
+      const sliced = part.slice(0, maxChars);
+      const lastSpace = sliced.lastIndexOf(' ');
+      return (lastSpace > 10 ? sliced.slice(0, lastSpace) : sliced).trim();
+    }
+  }
+  return accepted.join(', ');
+}
+
+export function collectActiveMixTags(mix: MixMasteringState): string[] {
+  const tags: string[] = [];
+  if (mix.kickCharacter.enabled) tags.push(`${mix.kickCharacter.value} kick`);
+  if (mix.bassTexture.enabled) tags.push(`${mix.bassTexture.value} bass`);
+  if (mix.sidechain.enabled) tags.push(`${mix.sidechain.value} sidechain`);
+  if (mix.subMono.enabled) tags.push(`sub ${mix.subMono.value}`);
+  if (mix.stereoWidth.enabled) tags.push(`${mix.stereoWidth.value} stereo`);
+  if (mix.midSide?.enabled) tags.push(`${mix.midSide.value} M/S`);
+  if (mix.reverbEngine.enabled) tags.push(`${mix.reverbEngine.value} reverb`);
+  if (mix.delayMatrix.enabled) tags.push(`${mix.delayMatrix.value} delay`);
+  if (mix.busCompression.enabled) tags.push(`${mix.busCompression.value} compression`);
+  if (mix.transientShaper?.enabled) tags.push(`${mix.transientShaper.value} transients`);
+  if (mix.saturation.enabled) tags.push(`${mix.saturation.value} saturation`);
+  if (mix.spectralTilt.enabled) tags.push(`${mix.spectralTilt.value} EQ`);
+  if (mix.loudnessTarget.enabled) tags.push(`mastered ${mix.loudnessTarget.value}`);
+  if (mix.headroomCeiling?.enabled) tags.push(`${mix.headroomCeiling.value} ceiling`);
+  if (mix.mediumEra.enabled) tags.push(`${mix.mediumEra.value} aesthetic`);
+  return tags;
+}
+
+/**
+ * Deterministic multi-factor instrument selector:
+ * Combines subGenre, optional secondary blend, moods, concept keywords, vocalMode, and energy.
+ */
+export function buildSmartInstrumentSelection(config: ProducerConfig): SelectedInstrument[] {
+  const primarySpec = GENRE_DATABASE[config.subGenre];
+  const secondarySpec = config.blend.enabled
+    ? GENRE_DATABASE[config.blend.secondarySubGenre]
+    : null;
+
+  const suggestedSet = new Set(primarySpec.suggestedInstruments);
+  const secondarySet = new Set(secondarySpec?.suggestedInstruments ?? []);
+  const contextTokens = [
+    ...config.moods.map((m) => m.toLowerCase()),
+    ...config.concept.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2),
+    config.energy.toLowerCase(),
+    config.subGenre.toLowerCase(),
+  ];
+
+  const scored = WORLD_INSTRUMENTS.map((inst) => {
+    let score = 0;
+    if (suggestedSet.has(inst.id)) score += 50;
+    if (secondarySet.has(inst.id)) score += 28;
+
+    const hay = `${inst.name} ${inst.promptTag} ${inst.tags.join(' ')} ${inst.origin || ''}`.toLowerCase();
+    for (const tok of contextTokens) {
+      if (hay.includes(tok)) score += 14;
+    }
+
+    if (config.vocalMode !== 'instrumental' && inst.category === 'Vocals & Choirs') {
+      score += 22;
+    }
+    if (config.energy === 'Peak' || config.energy === 'Explosive') {
+      if (inst.category === 'Drum Machines' || inst.category === 'Bass & Sub') score += 8;
+    }
+    return { inst, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored
+    .filter((s) => s.score > 0)
+    .slice(0, 7)
+    .map(({ inst }) => ({
+      id: inst.id,
+      name: inst.name,
+      promptTag: inst.promptTag,
+      role: inst.defaultRole,
+    }));
+}
+
+export const LENGTH_CUES: Record<TrackLength, { label: string; introCue: string; outroCue: string }> = {
+  teaser: {
+    label: '1:30 Teaser / Drop Edit',
+    introCue: '4-bar punchy hook intro, instant energy',
+    outroCue: '4-bar impact stinger outro',
+  },
+  radio: {
+    label: '3:00 Radio / Streaming Edit',
+    introCue: '8-bar tight groove intro',
+    outroCue: '8-bar melodic fade-out',
+  },
+  club: {
+    label: '5:30 Club Mix',
+    introCue: '16-bar DJ-friendly percussive mix-in, filtered kick',
+    outroCue: '16-bar DJ-friendly stripped-back beat outro',
+  },
+  extended: {
+    label: '8:00+ Extended DJ Mix',
+    introCue: '32-bar hypnotic DJ-friendly intro, gradual sub & hi-hat build',
+    outroCue: '32-bar DJ-friendly minimal percussion outro for seamless mixing',
+  },
+};
+
+const HOOK_BANK: Record<MainGenre, Record<string, string[]>> = {
+  House: {
+    English: ['Feel the frequency rise', 'Lose yourself in the night', 'Move your body to the bassline', 'Until the morning light'],
+    Italiano: ['Senti il battito salire', 'Nel buio della notte', 'Lascia andare la mente', 'Fino all’alba'],
+    Español: ['Siente el ritmo en la piel', 'Baila hasta el amanecer', 'En la frecuencia del club'],
+    Français: ['Dans la chaleur de la nuit', 'Laisse le groove te guider', 'Sous les stroboscopes'],
+  },
+  Techno: {
+    English: ['System override', 'Pulse in the machine', 'No sleep, pure voltage', 'Deep inside the concrete'],
+    Italiano: ['Impulso nel cemento', 'Frequenza costante', 'Oltre il limite', 'Nel cuore della notte'],
+    Deutsch: ['Tiefe Frequenz', 'Maschine im Takt', 'Nacht ohne Ende', 'Druck im Raum'],
+  },
+  Dub: {
+    English: ['Echoes in the heavyweight bass', 'Sound system vibration', 'Step through the mist', 'Roots and thunder'],
+    'Jamaican Patois': ['Heavyweight bassline a drop', 'Sound system pressure rise', 'Dubplate selection time'],
+    Italiano: ['Vibrazioni profonde nel basso', 'Eco infinito nella notte', 'Radici e tuono'],
+  },
+  Trance: {
+    English: ['Touch the edge of eternity', 'Through the cosmic horizon', 'Higher than the stars above', 'Awaken the light within'],
+    Italiano: ['Oltre l’orizzonte cosmico', 'Luce tra le stelle', 'Senza più confini'],
+    Español: ['Hacia la luz infinita', 'Más allá del universo'],
+  },
+  Fusion: {
+    English: ['Cross the sonic boundary', 'Where rhythm meets the void', 'Electric pulse alive'],
+    Italiano: ['Oltre ogni confine sonoro', 'Onde elettriche nel buio'],
+  },
+};
+
+function pickClubLines(
+  mainGenre: MainGenre,
+  primaryLang: LanguageOption,
+  secondaryLang: LanguageOption | 'None',
+  full: boolean
+): string[] {
+  const bank = HOOK_BANK[mainGenre] ?? HOOK_BANK.House;
+  const primaryPool = bank[primaryLang] ?? bank.English ?? ['Feel the pulse'];
+  const lines = full ? primaryPool.slice(0, 4) : primaryPool.slice(0, 2);
+
+  if (secondaryLang !== 'None' && secondaryLang !== primaryLang) {
+    const secPool = bank[secondaryLang] ?? HOOK_BANK.House[secondaryLang] ?? [];
+    if (secPool.length > 0) {
+      lines.push(secPool[0]);
+    }
+  }
+  return lines;
+}
+
+function buildVocalDescriptorTags(config: ProducerConfig): string[] {
+  if (config.vocalMode === 'instrumental') return ['instrumental only', 'no vocals'];
+
+  const tags: string[] = [];
+  if (config.vocalStyle.trim()) tags.push(config.vocalStyle.trim());
+  tags.push(`${config.primaryLanguage} vocals`);
+  if (config.secondaryLanguage !== 'None' && config.secondaryLanguage !== config.primaryLanguage) {
+    tags.push(`${config.secondaryLanguage} bilingual vocal hook`);
+  }
+  if (config.choirMode !== 'none') {
+    const choirLabels: Record<string, string> = {
+      'gospel-house': 'soulful gospel house choir',
+      'ethereal-trance': 'ethereal soaring trance choir',
+      'dark-gregorian': 'dark haunting gregorian choir',
+      'dub-harmony': 'dub harmony backing choir',
+      'rave-crowd': 'energetic rave crowd chants',
+    };
+    tags.push(choirLabels[config.choirMode] || config.choirMode);
+  }
+  if (config.vocalChops !== 'none') {
+    tags.push(`${config.vocalChops.replace('-', ' ')} vocal chops`);
+  }
+  for (const vfx of config.vocalFx) {
+    tags.push(`${vfx} on vocals`);
+  }
+  return tags;
+}
+
+function buildTrackTitle(config: ProducerConfig): string {
+  const conceptWords = config.concept
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 2)
+    .slice(0, 4);
+
+  if (conceptWords.length >= 2) {
+    return conceptWords
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  const moodWord = config.moods[0] ?? 'Midnight';
+  const genreWordMap: Record<MainGenre, string[]> = {
+    House: ['Frequency', 'Velvet Groove', 'Afterhours', 'Solaris'],
+    Techno: ['Protocol', 'Monolith', 'Voltage', 'Concrete Pulse'],
+    Dub: ['Pressure', 'Echo Chamber', 'Version', 'Roots Horizon'],
+    Trance: ['Horizon', 'Aether', 'Solstice', 'Euphoria'],
+    Fusion: ['Nexus', 'Crossfade', 'Hybrid State', 'Prism'],
+  };
+  const pool = genreWordMap[config.mainGenre] ?? genreWordMap.Techno;
+  const suffix = pool[config.bpm % pool.length];
+  return `${moodWord} ${suffix}`;
+}
+
+export function buildCoverArtPrompt(config: ProducerConfig, trackTitle: string): string {
+  const paletteByGenre: Record<MainGenre, string> = {
+    House: 'warm amber and gold analog light leaks, late-night vinyl club photography',
+    Techno: 'monochrome concrete brutalist architecture, sharp cyan laser beam, industrial fog',
+    Dub: 'deep emerald and ultraviolet smoke, vintage Jamaican sound system speaker stacks, analog tape reels',
+    Trance: 'cosmic indigo and magenta nebula horizon, iridescent geometric light prism, ethereal glow',
+    Fusion: 'holographic liquid chrome and deep obsidian glass, futuristic cybernetic minimalism',
+  };
+  const moodStr = config.moods.slice(0, 3).join(', ').toLowerCase() || 'hypnotic, underground';
+  const conceptStr = config.concept.trim() ? `, theme: ${config.concept.trim()}` : '';
+  return `Minimalist high-end electronic music EP cover art for "${trackTitle}" (${config.subGenre}), ${paletteByGenre[config.mainGenre]}, ${moodStr} atmosphere${conceptStr}, square 1:1 album artwork, 8k editorial photography, no text, no watermark`;
+}
+
+export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromptResult {
+  const primarySpec = GENRE_DATABASE[config.subGenre];
+  const secondarySpec = config.blend.enabled
+    ? GENRE_DATABASE[config.blend.secondarySubGenre]
+    : null;
+
+  const blended = secondarySpec
+    ? blendGenres(primarySpec, secondarySpec, config.blend.ratio)
+    : null;
+
+  const effectiveBpm = blended ? blended.weightedBpm : config.bpm;
+  const genreLabel = blended ? blended.title : config.subGenre;
+  const keyTag = config.key === 'AI Decide' ? primarySpec.defaultKey : config.key;
+
+  const instrumentTags = config.selectedInstruments.map(
+    (inst) => `${inst.promptTag} (${inst.role})`
+  );
+  const mixTags = collectActiveMixTags(config.mixMastering);
+  const vocalTags = buildVocalDescriptorTags(config);
+  const instFxTags = config.instrumentFx.map((fx) => `${fx}`);
+  const moodTags = config.moods.map((m) => m.toLowerCase());
+
+  const coreParts: string[] = [
+    genreLabel,
+    `${effectiveBpm} BPM`,
+    keyTag,
+    LENGTH_CUES[config.trackLength].label,
+    `${config.energy} energy`,
+    config.groove,
+    ...moodTags,
+    ...(config.concept.trim() ? [config.concept.trim()] : []),
+    ...instrumentTags,
+    ...instFxTags,
+    ...vocalTags,
+    ...mixTags,
+    primarySpec.grooveSignature,
+    blended ? blended.soundDesignDNA : primarySpec.soundDesignDNA,
+  ];
+
+  const stylePrompt =
+    config.targetPlatform === 'suno'
+      ? fitToCharBudget(coreParts, config.sunoMaxChars)
+      : [
+          ...coreParts,
+          `mastering quality: ${primarySpec.mixProfile}`,
+          `track format: ${LENGTH_CUES[config.trackLength].label}`,
+        ].join(', ');
+
+  // Build arrangement + metatags + lyrics
+  const lengthMeta = LENGTH_CUES[config.trackLength];
+  const activeSections = config.arrangement.filter((s) => s.enabled);
+  const lines: string[] = [];
+
+  const choirCue =
+    config.choirMode !== 'none' ? `, ${config.choirMode.replace('-', ' ')} choir` : '';
+  const vfxCue =
+    config.vocalFx.length > 0 ? `, ${config.vocalFx.join(' + ')}` : '';
+  const ifxCue =
+    config.instrumentFx.length > 0 ? `, FX: ${config.instrumentFx.join(' + ')}` : '';
+  const chopCue =
+    config.vocalChops !== 'none' ? `, ${config.vocalChops.replace('-', ' ')} vocal chops` : '';
+
+  const customRaw = config.customLyrics.trim();
+  const hasCustomMetatags =
+    config.vocalMode !== 'instrumental' && customRaw.length > 0 && /\[[^\]]+\]/.test(customRaw);
+
+  if (hasCustomMetatags) {
+    const hasIntro = activeSections.some((s) => s.id === 'intro');
+    const hasOutro = activeSections.some((s) => s.id === 'outro');
+    if (hasIntro) {
+      lines.push(`[Intro: ${lengthMeta.introCue}, ${config.groove}]`, '');
+    }
+    lines.push(customRaw, '');
+    if (hasOutro) {
+      lines.push(`[Outro: ${lengthMeta.outroCue}]`, '');
+    }
+  } else {
+    const customPlainLines =
+      config.vocalMode !== 'instrumental' && customRaw.length > 0
+        ? customRaw
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+        : null;
+
+    const generatedLines =
+      config.vocalMode === 'instrumental'
+        ? []
+        : customPlainLines ??
+          pickClubLines(
+            config.mainGenre,
+            config.primaryLanguage,
+            config.secondaryLanguage,
+            config.vocalMode === 'full-lyrics'
+          );
+
+    const vocalSectionIds = activeSections.filter(
+      (s) => s.id !== 'intro' && s.id !== 'outro'
+    ).length;
+    const chunkSize =
+      customPlainLines && vocalSectionIds > 0
+        ? Math.max(1, Math.ceil(customPlainLines.length / vocalSectionIds))
+        : 1;
+
+    let lyricCursor = 0;
+    for (const section of activeSections) {
+      if (section.id === 'intro') {
+        lines.push(`[Intro: ${lengthMeta.introCue}, ${config.groove}]`);
+        if (config.vocalMode === 'instrumental') {
+          lines.push('(Instrumental groove establishing sub-bass pocket and percussive tops)');
+        }
+      } else if (section.id === 'buildup' || section.id === 'buildup2') {
+        lines.push(
+          `[Build-up: rising tension, filter sweep opening, snare roll, white noise riser${chopCue}]`
+        );
+        if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
+          lines.push(`[Pre-Drop Vocal${vfxCue}]`);
+          if (customPlainLines) {
+            const slice = customPlainLines.slice(lyricCursor, lyricCursor + chunkSize);
+            if (slice.length > 0) lines.push(...slice);
+            lyricCursor += slice.length;
+          } else {
+            lines.push(generatedLines[lyricCursor % generatedLines.length]);
+            lyricCursor++;
+          }
+        }
+      } else if (section.id === 'drop1' || section.id === 'drop2') {
+        const kickCue = config.mixMastering.kickCharacter.enabled
+          ? config.mixMastering.kickCharacter.value
+          : 'punchy club';
+        const scCue = config.mixMastering.sidechain.enabled
+          ? `, ${config.mixMastering.sidechain.value} sidechain`
+          : '';
+        lines.push(
+          `[Drop: full ${kickCue} kick & sub-bass impact${scCue}, peak energy ${section.energy}/10${choirCue}${ifxCue}]`
+        );
+        if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
+          lines.push(`[Vocal Hook${vfxCue}${chopCue}]`);
+          if (customPlainLines) {
+            const slice = customPlainLines.slice(lyricCursor, lyricCursor + chunkSize);
+            if (slice.length > 0) lines.push(...slice);
+            lyricCursor += slice.length;
+          } else {
+            lines.push(generatedLines[lyricCursor % generatedLines.length]);
+            lyricCursor++;
+          }
+        } else {
+          lines.push('(Full club impact, locked kick-bass groove and main synth hook)');
+        }
+      } else if (section.id === 'breakdown') {
+        const revCue = config.mixMastering.reverbEngine.enabled
+          ? config.mixMastering.reverbEngine.value
+          : 'atmospheric';
+        lines.push(`[Breakdown: kick muted, ${revCue} space, emotional pads & tension${choirCue}]`);
+        if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
+          lines.push(`[Atmospheric Vocal${vfxCue}]`);
+          if (customPlainLines) {
+            const slice = customPlainLines.slice(lyricCursor, lyricCursor + chunkSize);
+            if (slice.length > 0) lines.push(...slice);
+            lyricCursor += slice.length;
+          } else {
+            lines.push(generatedLines[lyricCursor % generatedLines.length]);
+            lyricCursor++;
+          }
+        }
+      } else if (section.id === 'outro') {
+        lines.push(`[Outro: ${lengthMeta.outroCue}]`);
+      }
+      lines.push('');
+    }
+  }
+
+  const excludeBase: string[] = [];
+  if (config.excludeStyles.trim()) excludeBase.push(config.excludeStyles.trim());
+  if (config.vocalMode === 'instrumental') {
+    excludeBase.push('vocals, singing, spoken word, rap, acapella');
+  }
+  excludeBase.push('lo-fi phone mic, off-beat drums, harsh digital clipping, acoustic country');
+
+  const producerNotes: string[] = [
+    `Groove & Low-End: ${blended ? blended.kickBassRelation : primarySpec.kickBassRelation}`,
+    `Mix Architecture: ${
+      mixTags.length > 0 ? mixTags.slice(0, 4).join(' | ') : primarySpec.mixProfile
+    }`,
+    `Target Format: ${config.targetPlatform.toUpperCase()} (${lengthMeta.label}) @ ${effectiveBpm} BPM in ${keyTag}`,
+    ...(primarySpec.producerTips.slice(0, 2)),
+  ];
+
+  const trackTitle = buildTrackTitle(config);
+
+  return {
+    trackTitle,
+    stylePrompt,
+    arrangementAndLyrics: lines.join('\n').trim(),
+    excludePrompt: excludeBase.join(', '),
+    coverArtPrompt: buildCoverArtPrompt(config, trackTitle),
+    producerNotes,
+    engineUsed: 'deterministic',
+    targetPlatform: config.targetPlatform,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export function buildEpReleasePack(
+  config: ProducerConfig,
+  baseResult?: GeneratedPromptResult | null
+): EpReleasePack {
+  const clubConfig: ProducerConfig = { ...config, trackLength: 'club' };
+  const dubConfig: ProducerConfig = {
+    ...config,
+    trackLength: 'extended',
+    vocalMode: 'instrumental',
+    choirMode: 'none',
+    vocalChops: 'none',
+    vocalFx: [],
+    mixMastering: {
+      ...config.mixMastering,
+      delayMatrix: { enabled: true, value: 'Dub Feedback Oscillation' },
+      reverbEngine: { enabled: true, value: 'Spring Dub Tank' },
+    },
+  };
+  const radioConfig: ProducerConfig = { ...config, trackLength: 'radio' };
+
+  const clubMix =
+    baseResult && config.trackLength === 'club'
+      ? baseResult
+      : buildDeterministicPrompt(clubConfig);
+  const dubInstrumental = buildDeterministicPrompt(dubConfig);
+  const radioEdit = buildDeterministicPrompt(radioConfig);
+
+  const baseTitle = baseResult?.trackTitle || clubMix.trackTitle;
+  return {
+    trackTitle: baseTitle,
+    clubMix: { ...clubMix, trackTitle: `${baseTitle} (Original Club Mix)` },
+    dubInstrumental: {
+      ...dubInstrumental,
+      trackTitle: `${baseTitle} (Dub / Instrumental Version)`,
+    },
+    radioEdit: { ...radioEdit, trackTitle: `${baseTitle} (Radio Edit)` },
+  };
+}
+
+export function buildSunoExtendPrompt(
+  config: ProducerConfig,
+  baseResult: GeneratedPromptResult,
+  targetSection: 'drop2' | 'outro'
+): { stylePrompt: string; continuationTags: string } {
+  const kickCue = config.mixMastering.kickCharacter.enabled
+    ? config.mixMastering.kickCharacter.value
+    : 'punchy club';
+  const keyTag =
+    config.key === 'AI Decide' ? GENRE_DATABASE[config.subGenre].defaultKey : config.key;
+
+  const continuationTags =
+    targetSection === 'drop2'
+      ? `[Continue seamlessly at ${config.bpm} BPM in ${keyTag}]\n\n[Build-up 2: tension snare roll, high-pass filter opening, white noise riser]\n\n[Drop 2: explosive ${kickCue} kick & sub-bass return, full main synth hook, peak club energy 10/10]\n\n[Outro: 16-bar DJ-friendly stripped percussion mix-out]`
+      : `[Continue seamlessly at ${config.bpm} BPM in ${keyTag}]\n\n[Outro: 32-bar DJ-friendly minimal percussion mix-out, gradual low-pass filter sweep, lingering reverb tail, steady 4/4 kick for seamless transition]`;
+
+  return {
+    stylePrompt: baseResult.stylePrompt,
+    continuationTags,
+  };
+}
+
+export function enforceMandatoryPromptFields(
+  llmStylePrompt: string,
+  config: ProducerConfig
+): string {
+  const primarySpec = GENRE_DATABASE[config.subGenre];
+  const secondarySpec = config.blend.enabled
+    ? GENRE_DATABASE[config.blend.secondarySubGenre]
+    : null;
+  const blended = secondarySpec
+    ? blendGenres(primarySpec, secondarySpec, config.blend.ratio)
+    : null;
+
+  const effectiveBpm = blended ? blended.weightedBpm : config.bpm;
+  const genreLabel = blended ? blended.title : config.subGenre;
+  const keyTag = config.key === 'AI Decide' ? primarySpec.defaultKey : config.key;
+  const lengthLabel = LENGTH_CUES[config.trackLength].label;
+
+  const llmLower = llmStylePrompt.toLowerCase();
+  const missingSpine: string[] = [];
+
+  if (!llmLower.includes(config.subGenre.toLowerCase())) {
+    missingSpine.push(genreLabel);
+  } else if (blended && !llmLower.includes(config.blend.secondarySubGenre.toLowerCase())) {
+    missingSpine.push(blended.title);
+  }
+  if (!llmLower.includes(`${effectiveBpm}`)) {
+    missingSpine.push(`${effectiveBpm} BPM`);
+  }
+  if (!llmLower.includes(keyTag.toLowerCase())) {
+    missingSpine.push(keyTag);
+  }
+  if (!llmLower.includes(config.trackLength) && !llmLower.includes('mix') && !llmLower.includes('edit') && !llmLower.includes('teaser')) {
+    missingSpine.push(lengthLabel);
+  }
+  if (!llmLower.includes(config.energy.toLowerCase())) {
+    missingSpine.push(`${config.energy} energy`);
+  }
+  if (!llmLower.includes(config.groove.toLowerCase())) {
+    missingSpine.push(config.groove);
+  }
+
+  for (const mood of config.moods) {
+    if (!llmLower.includes(mood.toLowerCase())) {
+      missingSpine.push(mood.toLowerCase());
+    }
+  }
+
+  if (config.concept.trim() && !llmLower.includes(config.concept.trim().slice(0, 14).toLowerCase())) {
+    missingSpine.push(config.concept.trim());
+  }
+
+  // Ensure ALL selected instruments are included
+  for (const inst of config.selectedInstruments) {
+    const nameToken = inst.name.toLowerCase();
+    const tagToken = inst.promptTag.toLowerCase();
+    if (!llmLower.includes(nameToken) && !llmLower.includes(tagToken)) {
+      missingSpine.push(`${inst.promptTag} (${inst.role})`);
+    }
+  }
+
+  // Ensure active Mix & Mastering modules are not dropped
+  for (const mixTag of collectActiveMixTags(config.mixMastering)) {
+    const keyToken = mixTag.split(' ')[0].toLowerCase();
+    if (!llmLower.includes(keyToken)) {
+      missingSpine.push(mixTag);
+    }
+  }
+
+  // Ensure active Vocal / Choir / Chops / Instrumental FX are not dropped
+  for (const vTag of buildVocalDescriptorTags(config)) {
+    const keyToken = vTag.split(' ')[0].toLowerCase();
+    if (!llmLower.includes(keyToken)) {
+      missingSpine.push(vTag);
+    }
+  }
+  for (const ifx of config.instrumentFx) {
+    const keyToken = ifx.split(' ')[0].toLowerCase();
+    if (!llmLower.includes(keyToken)) {
+      missingSpine.push(ifx);
+    }
+  }
+
+  const llmParts = llmStylePrompt
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const mergedParts = [...missingSpine, ...llmParts];
+
+  return config.targetPlatform === 'suno'
+    ? fitToCharBudget(mergedParts, config.sunoMaxChars)
+    : mergedParts.join(', ');
+}
+
+export function validateOrRepairArrangement(
+  llmArrangement: string,
+  config: ProducerConfig,
+  fallbackArrangement: string
+): string {
+  const trimmed = llmArrangement.trim();
+  if (!trimmed) return fallbackArrangement;
+
+  const lines = trimmed.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  // Detect single-line JSON/array echo like "[Intro: [energy 4/10], Build-up: [energy 7/10]...]"
+  const looksLikeEchoedArray =
+    lines.length <= 2 ||
+    /\[energy\s+\d+\/10\]/i.test(trimmed) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']') && !trimmed.includes('\n'));
+
+  if (looksLikeEchoedArray) {
+    return fallbackArrangement;
+  }
+
+  // Must contain at least 2 distinct bracketed section metatags on separate lines
+  const sectionMatches = trimmed.match(/^\[[^\]]+\]/gm) ?? [];
+  if (sectionMatches.length < Math.min(2, config.arrangement.filter((s) => s.enabled).length)) {
+    return fallbackArrangement;
+  }
+
+  // Ensure user's customLyrics were not dropped by Ollama
+  if (config.vocalMode !== 'instrumental' && config.customLyrics.trim().length > 0) {
+    const lyricLines = config.customLyrics
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l.length > 2 && !l.startsWith('['));
+    const lowerOut = trimmed.toLowerCase();
+    const missingAny = lyricLines.some((l) => !lowerOut.includes(l.toLowerCase()));
+    if (missingAny) {
+      return fallbackArrangement;
+    }
+  }
+
+  return trimmed;
+}
+
+export function buildOllamaSystemPrompt(config: ProducerConfig): string {
+  const noThinkPrefix =
+    config.ollamaModel.toLowerCase().includes('producer-ai') ||
+    config.ollamaModel.toLowerCase().includes('spark')
+      ? '/no_think\n'
+      : '';
+  return `${noThinkPrefix}You are an elite, Grammy-caliber electronic music producer and mastering engineer specializing in ${config.mainGenre} (${config.subGenre}), sound design, and AI music generation (${config.targetPlatform.toUpperCase()}).
+
+Your job is to synthesize the producer's exact rack selections into a surgical, high-density prompt.
+CRITICAL RULES:
+1. "stylePrompt" MUST ALWAYS include: exact Genre (and secondary blend if active), exact BPM, Key, Track Length format, Energy, Groove, Moods, all selected Instruments, active Instrumental/Vocal FX, and ONLY active Mix & Mastering modules. NEVER omit genre, BPM, key, or track length! NEVER invent bypassed mix effects.
+2. Target platform is ${config.targetPlatform.toUpperCase()}.
+   - If SUNO: keep "stylePrompt" strictly under ${config.sunoMaxChars} characters, ultra-dense comma-separated descriptors.
+   - If UDIO: format "stylePrompt" as rich production/era/timbre descriptors.
+3. "arrangementAndLyrics" MUST be multi-line with \\n\\n between sections, expanding each enabled section into rich Suno/Udio metatags — NEVER echo back "[energy X/10]"!
+   Example format for "arrangementAndLyrics":
+   "[Intro: 16-bar DJ-friendly percussive mix-in, filtered 909 kick]\\n\\n[Build-up: rising white noise sweep, snare roll, filter opening]\\n\\n[Drop: full sub-bass impact, heavy sidechain pump, main synth lead]\\n\\n[Breakdown: kick muted, cavernous shimmer reverb, ethereal choir pad]\\n\\n[Outro: 16-bar stripped percussive mix-out]"
+4. If vocalMode is "instrumental", NEVER write lyrics; use instrumental cues only and put "vocals, singing" in excludePrompt.
+5. If vocalMode is "hooks" or "full-lyrics", write short, hypnotic, club-authentic phrases in ${config.primaryLanguage}${
+    config.secondaryLanguage !== 'None' ? ` mixed with ${config.secondaryLanguage}` : ''
+  } inside [Vocal Hook] / [Chant] / [Breakdown] metatags.
+6. Output ONLY valid JSON matching this exact schema:
+{
+  "trackTitle": "string (evocative 2-4 word electronic track title)",
+  "stylePrompt": "string",
+  "arrangementAndLyrics": "string",
+  "excludePrompt": "string",
+  "coverArtPrompt": "string (visual prompt for album/EP cover art, no text)",
+  "producerNotes": ["string", "string", "string"]
+}`;
+}
+
+export function buildOllamaUserPrompt(
+  config: ProducerConfig,
+  goldExamples: Array<{
+    subGenre: string;
+    targetPlatform: string;
+    stylePrompt: string;
+    arrangementAndLyrics: string;
+  }> = []
+): string {
+  const primarySpec = GENRE_DATABASE[config.subGenre];
+  const activeMix = collectActiveMixTags(config.mixMastering);
+  const activeSections = config.arrangement
+    .filter((s) => s.enabled)
+    .map((s) => `${s.label} (energy ${s.energy}/10)`);
+
+  return JSON.stringify(
+    {
+      targetPlatform: config.targetPlatform,
+      sunoMaxChars: config.sunoMaxChars,
+      genre: config.subGenre,
+      mainGenre: config.mainGenre,
+      blend: config.blend.enabled
+        ? {
+            secondary: config.blend.secondarySubGenre,
+            primaryPercent: config.blend.ratio,
+          }
+        : null,
+      bpm: config.bpm,
+      key: config.key === 'AI Decide' ? primarySpec.defaultKey : config.key,
+      energy: config.energy,
+      groove: config.groove,
+      trackLength: LENGTH_CUES[config.trackLength].label,
+      moods: config.moods,
+      concept: config.concept,
+      instruments: config.selectedInstruments.map((i) => `${i.name} (${i.role})`),
+      instrumentalFx: config.instrumentFx,
+      activeMixMastering: activeMix,
+      arrangementSections: activeSections,
+      vocal: {
+        mode: config.vocalMode,
+        style: config.vocalStyle,
+        choir: config.choirMode,
+        primaryLanguage: config.primaryLanguage,
+        secondaryLanguage: config.secondaryLanguage,
+        chops: config.vocalChops,
+        fx: config.vocalFx,
+        customLyrics: config.customLyrics,
+      },
+      excludeStyles: config.excludeStyles,
+      genreDNA: {
+        grooveSignature: primarySpec.grooveSignature,
+        kickBassRelation: primarySpec.kickBassRelation,
+        soundDesignDNA: primarySpec.soundDesignDNA,
+      },
+      referenceGoldExamples: goldExamples.map((ex) => ({
+        subGenre: ex.subGenre,
+        platform: ex.targetPlatform,
+        stylePrompt: ex.stylePrompt,
+        arrangementSample: ex.arrangementAndLyrics.slice(0, 320),
+      })),
+    },
+    null,
+    2
+  );
+}

@@ -1,0 +1,157 @@
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { OllamaManager } from './ollama/ollamaManager';
+import { LocalLlmClient } from './ollama/localLlmClient';
+import type { LearnedExample, ProducerConfig } from '../src/types/producer';
+
+const ollamaManager = new OllamaManager();
+const llmClient = new LocalLlmClient();
+
+let mainWindow: BrowserWindow | null = null;
+
+function createWindow() {
+  const preloadPath = path.join(__dirname, 'preload.cjs');
+  mainWindow = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 1220,
+    minHeight: 760,
+    backgroundColor: '#08090C',
+    title: 'Producer Electro — Electronic AI Prompt Architect',
+    frame: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else if (!app.isPackaged && process.env.NODE_ENV !== 'production') {
+    mainWindow.loadURL('http://127.0.0.1:5173').catch(() => {
+      mainWindow?.loadFile(path.join(__dirname, '../dist/index.html'));
+    });
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+ipcMain.handle('app:get-version', () => app.getVersion());
+
+ipcMain.handle(
+  'app:export-file',
+  async (
+    _event,
+    payload: { defaultName: string; content: string; filters?: { name: string; extensions: string[] }[] }
+  ) => {
+    const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    const result = await dialog.showSaveDialog(win ?? undefined!, {
+      defaultPath: payload.defaultName,
+      filters: payload.filters ?? [
+        { name: 'Text / Markdown / JSON', extensions: ['txt', 'md', 'json'] },
+      ],
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { saved: false };
+    }
+
+    await fs.writeFile(result.filePath, payload.content, 'utf8');
+    return { saved: true, filePath: result.filePath };
+  }
+);
+
+ipcMain.handle('window:minimize', () => {
+  mainWindow?.minimize();
+});
+ipcMain.handle('window:maximize', () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) {
+    mainWindow.unmaximize();
+    return false;
+  }
+  mainWindow.maximize();
+  return true;
+});
+ipcMain.handle('window:close', () => {
+  mainWindow?.close();
+});
+ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
+
+ipcMain.handle('ollama:status', () => ollamaManager.getStatus());
+ipcMain.handle('ollama:start', () => ollamaManager.start());
+ipcMain.handle('ollama:models', () => ollamaManager.listModels());
+ipcMain.handle('ollama:pull', (_event, modelName: string) =>
+  ollamaManager.pullModel(modelName)
+);
+ipcMain.handle(
+  'ollama:create-pro',
+  (
+    _event,
+    payload: { baseModel: string; goldExamples: LearnedExample[] }
+  ) => ollamaManager.createProModel(payload.baseModel, payload.goldExamples)
+);
+ipcMain.handle(
+  'ollama:generate',
+  (
+    _event,
+    payload: ProducerConfig | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) => {
+    if ('config' in payload) {
+      return llmClient.generatePrompt(payload.config, payload.goldExamples ?? []);
+    }
+    return llmClient.generatePrompt(payload);
+  }
+);
+ipcMain.handle(
+  'ollama:sparks',
+  (
+    _event,
+    payload: ProducerConfig | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) =>
+    'config' in payload
+      ? llmClient.generateConceptSparks(payload.config, payload.goldExamples ?? [])
+      : llmClient.generateConceptSparks(payload)
+);
+ipcMain.handle(
+  'ollama:lyric-sparks',
+  (
+    _event,
+    payload: ProducerConfig | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) =>
+    'config' in payload
+      ? llmClient.generateLyricSparks(payload.config, payload.goldExamples ?? [])
+      : llmClient.generateLyricSparks(payload)
+);
+ipcMain.handle('ollama:suggest-instruments', (_event, config: ProducerConfig) =>
+  llmClient.suggestInstruments(config)
+);
+ipcMain.handle(
+  'ollama:sonic-dna',
+  (_event, payload: { query: string; config: ProducerConfig }) =>
+    llmClient.translateSonicDna(payload.query, payload.config)
+);

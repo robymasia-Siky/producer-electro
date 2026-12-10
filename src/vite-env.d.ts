@@ -1,0 +1,60 @@
+/// <reference types="vite/client" />
+
+import type { ProducerDnaSignature } from './data/producerDnaDatabase.ts';
+import type {
+  ConceptSparkOption,
+  GeneratedPromptResult,
+  LearnedExample,
+  LyricSparkOption,
+  OllamaModelInfo,
+  OllamaStatus,
+  ProducerConfig,
+  SelectedInstrument,
+} from './types/producer.ts';
+
+export interface ElectronAPI {
+  getAppVersion: () => Promise<string>;
+  exportFile: (payload: {
+    defaultName: string;
+    content: string;
+    filters?: { name: string; extensions: string[] }[];
+  }) => Promise<{ saved: boolean; filePath?: string }>;
+  windowMinimize: () => Promise<void>;
+  windowMaximize: () => Promise<boolean>;
+  windowClose: () => Promise<void>;
+  windowIsMaximized: () => Promise<boolean>;
+  getOllamaStatus: () => Promise<OllamaStatus>;
+  startOllama: () => Promise<OllamaStatus>;
+  listModels: () => Promise<OllamaModelInfo[]>;
+  pullModel: (modelName: string) => Promise<{ ok: boolean; error?: string }>;
+  createProModel: (payload: {
+    baseModel: string;
+    goldExamples: LearnedExample[];
+  }) => Promise<{ ok: boolean; modelName?: string; error?: string }>;
+  generatePrompt: (
+    payload:
+      | ProducerConfig
+      | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) => Promise<GeneratedPromptResult>;
+  generateSparks: (
+    payload:
+      | ProducerConfig
+      | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) => Promise<ConceptSparkOption[]>;
+  generateLyricSparks: (
+    payload:
+      | ProducerConfig
+      | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+  ) => Promise<LyricSparkOption[]>;
+  suggestInstruments: (config: ProducerConfig) => Promise<SelectedInstrument[]>;
+  translateSonicDna: (payload: {
+    query: string;
+    config: ProducerConfig;
+  }) => Promise<ProducerDnaSignature>;
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronAPI;
+  }
+}

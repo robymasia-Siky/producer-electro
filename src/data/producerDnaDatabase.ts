@@ -1,0 +1,488 @@
+import type {
+  EnergyLevel,
+  GrooveFeel,
+  KeyOption,
+  MixMasteringState,
+  MoodOption,
+  SubGenre,
+  VocalMode,
+} from '../types/producer.ts';
+
+export interface ProducerDnaSignature {
+  id: string;
+  artistName: string;
+  aliases: string[];
+  eraLabel: string;
+  subGenre: SubGenre;
+  blend?: { secondarySubGenre: SubGenre; ratio: number };
+  bpm: number;
+  key: KeyOption;
+  groove: GrooveFeel;
+  energy: EnergyLevel;
+  moods: MoodOption[];
+  instrumentIds: string[];
+  mixOverrides: Partial<MixMasteringState>;
+  vocalMode: VocalMode;
+  /** Pure sonic/technical description — NEVER contains artist names so Suno/Udio never block it */
+  sonicConcept: string;
+}
+
+export const PRODUCER_DNA_DATABASE: ProducerDnaSignature[] = [
+  {
+    id: 'ben-bohmer',
+    artistName: 'Ben Böhmer',
+    aliases: ['ben bohmer', 'ben boomer', 'anjunadeep', 'breathing'],
+    eraLabel: 'Melodic House · Anjunadeep',
+    subGenre: 'Melodic House',
+    blend: { secondarySubGenre: 'Organic House', ratio: 75 },
+    bpm: 122,
+    key: 'A minor',
+    groove: 'Swung 16ths',
+    energy: 'Medium',
+    moods: ['Melancholic', 'Warm', 'Lush', 'Atmospheric', 'Nostalgic'],
+    instrumentIds: ['moog-sub37', 'prophet-5', 'rhodes-mk1', 'roland-tr909', 'vinyl-crackle'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Classic 4/4 Pump' },
+      kickCharacter: { enabled: true, value: 'Warm Subby' },
+      bassTexture: { enabled: true, value: 'Tube Saturated' },
+      reverbEngine: { enabled: true, value: 'Massive Shimmer Hall' },
+      saturation: { enabled: true, value: 'Warm Tape 15ips' },
+      loudnessTarget: { enabled: true, value: 'Streaming -10 LUFS' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Emotional melodic journey, Moog fifth-interval analog bassline, lush wide Prophet chord swells with slow filter automation, sidechained reverb wash, organic felt textures and vinyl warmth',
+  },
+  {
+    id: 'carl-cox',
+    artistName: 'Carl Cox',
+    aliases: ['carl cox', 'space ibiza', 'intec', 'oh yes'],
+    eraLabel: 'Driving Techno / Tech House',
+    subGenre: 'Peak-Time / Driving Techno',
+    blend: { secondarySubGenre: 'Tech House', ratio: 70 },
+    bpm: 132,
+    key: 'C minor',
+    groove: 'Swung 16ths',
+    energy: 'Peak',
+    moods: ['Driving', 'Groovy', 'Peak-Time', 'Tribal', 'Raw'],
+    instrumentIds: ['roland-tr909', 'moog-sub37', 'congas', 'roland-tb303', 'prophet-5'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Classic 4/4 Pump' },
+      subMono: { enabled: true, value: 'Mono <120Hz' },
+      kickCharacter: { enabled: true, value: 'Punchy 909' },
+      reverbEngine: { enabled: true, value: 'Tight Club Room' },
+      busCompression: { enabled: true, value: 'SSL G-Bus Glue' },
+      loudnessTarget: { enabled: true, value: 'Club Ready -8 LUFS' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Main-room Ibiza club command, live-hardware 909 percussion groove, swung tribal conga polyrhythms, funky driving subline, raw analog chord stabs and high-energy crowd energy',
+  },
+  {
+    id: 'tale-of-us',
+    artistName: 'Tale Of Us / Afterlife',
+    aliases: ['tale of us', 'afterlife', 'anyma', 'mRAK'],
+    eraLabel: 'Melodic Techno · Dark Cinematic',
+    subGenre: 'Melodic Techno',
+    bpm: 125,
+    key: 'F minor',
+    groove: 'Rolling 16th',
+    energy: 'High',
+    moods: ['Dark', 'Cinematic', 'Hypnotic', 'Ethereal', 'Cosmic'],
+    instrumentIds: ['moog-sub37', 'prophet-5', 'roland-tr909', 'ethereal-choir', 'white-noise-riser'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Classic 4/4 Pump' },
+      subMono: { enabled: true, value: 'Mono <120Hz' },
+      reverbEngine: { enabled: true, value: 'Massive Shimmer Hall' },
+      midSide: { enabled: true, value: 'M/S Wide Sides' },
+      loudnessTarget: { enabled: true, value: 'Festival -6 LUFS' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Dark futuristic arena atmosphere, plinky detuned analog arpeggios, towering brassy saw swells, cavernous shimmer reverb breakdowns and laser-focused sub-bass drops',
+  },
+  {
+    id: 'charlotte-de-witte',
+    artistName: 'Charlotte de Witte',
+    aliases: ['charlotte de witte', 'kntxt', 'acid peak techno'],
+    eraLabel: 'Peak-Time & Acid Techno',
+    subGenre: 'Acid Techno',
+    blend: { secondarySubGenre: 'Peak-Time / Driving Techno', ratio: 60 },
+    bpm: 138,
+    key: 'E Phrygian',
+    groove: 'Straight 4/4',
+    energy: 'Explosive',
+    moods: ['Dark', 'Relentless', 'Acidic', 'Aggressive', 'Nocturnal'],
+    instrumentIds: ['roland-tr909', 'roland-tb303', 'analog-sine-sub', 'white-noise-riser'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Distorted Industrial' },
+      bassTexture: { enabled: true, value: 'Acid 303 Resonant' },
+      transientShaper: { enabled: true, value: 'Clipped Drum Bus' },
+      saturation: { enabled: true, value: 'Tube Overdrive' },
+      loudnessTarget: { enabled: true, value: 'Festival -6 LUFS' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Stripped-back relentless warehouse assault, layered transient-click distorted kick, screaming resonant 303 acid squelch, eerie rave hoover stabs and high-pass filter tension drops',
+  },
+  {
+    id: 'black-coffee',
+    artistName: 'Black Coffee',
+    aliases: ['black coffee', 'soulistic', 'afro house'],
+    eraLabel: 'Afro House · Soulful Organic',
+    subGenre: 'Afro House',
+    bpm: 120,
+    key: 'D minor',
+    groove: 'Swung 16ths',
+    energy: 'Medium',
+    moods: ['Spiritual', 'Warm', 'Deep', 'Tribal', 'Sensual'],
+    instrumentIds: ['congas', 'djembe', 'kalimba', 'rhodes-mk1', 'analog-sine-sub', 'diva-house-vocal'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Warm Subby' },
+      stereoWidth: { enabled: true, value: 'Wide Atmospheric' },
+      saturation: { enabled: true, value: 'Console Analog Heat' },
+      loudnessTarget: { enabled: true, value: 'Streaming -10 LUFS' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Sophisticated South African sunset groove, interlocking organic hand percussion, jazz-inflected Rhodes chords, deep warm sub-bass and soulful emotional vocal fragments',
+  },
+  {
+    id: 'solomun',
+    artistName: 'Solomun',
+    aliases: ['solomun', 'diynamic', 'pacha'],
+    eraLabel: 'Deep / Melodic House',
+    subGenre: 'Deep House',
+    blend: { secondarySubGenre: 'Melodic House', ratio: 65 },
+    bpm: 121,
+    key: 'G minor',
+    groove: 'Swung 16ths',
+    energy: 'Medium',
+    moods: ['Deep', 'Groovy', 'Sensual', 'Nocturnal', 'Warm'],
+    instrumentIds: ['juno-106', 'moog-minimoog', 'roland-tr909', 'chopped-vocal-formants', 'rhodes-mk1'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Subtle Glue' },
+      bassTexture: { enabled: true, value: 'Tube Saturated' },
+      reverbEngine: { enabled: true, value: 'Vintage Plate' },
+      busCompression: { enabled: true, value: 'SSL G-Bus Glue' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Hypnotic 5AM club groove, rolling analog Juno bassline, patient tension-building percussion, warm vintage synth stabs and sensual chopped vocal hooks',
+  },
+  {
+    id: 'boris-brejcha',
+    artistName: 'Boris Brejcha',
+    aliases: ['boris brejcha', 'fckng serious', 'high tech minimal'],
+    eraLabel: 'High-Tech Minimal Techno',
+    subGenre: 'Minimal Techno',
+    blend: { secondarySubGenre: 'Melodic Techno', ratio: 70 },
+    bpm: 125,
+    key: 'C# minor',
+    groove: 'Rolling 16th',
+    energy: 'High',
+    moods: ['Hypnotic', 'Cybernetic', 'Dark', 'Futuristic', 'Driving'],
+    instrumentIds: ['virus-ti', 'moog-sub37', 'roland-tr909', 'white-noise-riser'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Clicky Transient' },
+      transientShaper: { enabled: true, value: 'Punchy Attack' },
+      stereoWidth: { enabled: true, value: 'Hyper-Wide Binaural' },
+      loudnessTarget: { enabled: true, value: 'Club Ready -8 LUFS' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Surgical high-tech minimal groove, razor-sharp punchy kick, bouncy FM pluck leads, glitchy micro-percussion fills and wide dramatic breakdown sweeps',
+  },
+  {
+    id: 'king-tubby',
+    artistName: 'King Tubby',
+    aliases: ['king tubby', 'waterhouse', 'dub pioneer'],
+    eraLabel: 'Classic 70s Roots Dub',
+    subGenre: 'Classic Roots Dub',
+    bpm: 74,
+    key: 'A minor',
+    groove: 'Half-Time Dub',
+    energy: 'Low',
+    moods: ['Dubby', 'Spiritual', 'Deep', 'Trippy', 'Warm'],
+    instrumentIds: ['analog-sine-sub', 'dub-skank-guitar', 'hammond-b3', 'dub-horn-muted', 'spring-reverb-fx', 'tape-delay-fx'],
+    mixOverrides: {
+      reverbEngine: { enabled: true, value: 'Spring Dub Tank' },
+      delayMatrix: { enabled: true, value: 'Dub Feedback Oscillation' },
+      saturation: { enabled: true, value: 'Warm Tape 15ips' },
+      mediumEra: { enabled: true, value: 'Dubplate Acetate' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      '1970s Kingston analog mixing console played as an instrument, heavyweight one-drop sub-bass, sudden instrument dropouts, rimshot snares drenched in spring reverb and swirling tape echo',
+  },
+  {
+    id: 'augustus-pablo',
+    artistName: 'Augustus Pablo',
+    aliases: ['augustus pablo', 'rockers', 'melodica dub'],
+    eraLabel: 'Roots & Far East Dub',
+    subGenre: 'Classic Roots Dub',
+    bpm: 72,
+    key: 'D minor',
+    groove: 'Half-Time Dub',
+    energy: 'Low',
+    moods: ['Spiritual', 'Melancholic', 'Dubby', 'Atmospheric', 'Nostalgic'],
+    instrumentIds: ['analog-sine-sub', 'dub-skank-guitar', 'hammond-b3', 'spring-reverb-fx', 'tape-delay-fx'],
+    mixOverrides: {
+      reverbEngine: { enabled: true, value: 'Spring Dub Tank' },
+      delayMatrix: { enabled: true, value: 'Analog Tape Echo' },
+      mediumEra: { enabled: true, value: 'Dubplate Acetate' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Meditative Far-East roots dub, haunting melodica lead echoing into analog tape delay, round deep electric bassline and crisp one-drop rimshots',
+  },
+  {
+    id: 'basic-channel',
+    artistName: 'Basic Channel / Maurizio',
+    aliases: ['basic channel', 'maurizio', 'rhythm & sound', 'berlin dub techno'],
+    eraLabel: 'Berlin Dub Techno',
+    subGenre: 'Dub Techno',
+    bpm: 118,
+    key: 'C minor',
+    groove: 'Straight 4/4',
+    energy: 'Medium',
+    moods: ['Hypnotic', 'Dubby', 'Minimalist', 'Nocturnal', 'Deep'],
+    instrumentIds: ['juno-106', 'roland-tr909', 'analog-sine-sub', 'tape-delay-fx', 'vinyl-crackle'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Warm Subby' },
+      delayMatrix: { enabled: true, value: 'Dub Feedback Oscillation' },
+      saturation: { enabled: true, value: 'Warm Tape 15ips' },
+      mediumEra: { enabled: true, value: 'Berlin Tape Master' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Submerged Berlin dub techno tape loop, muffled underwater 909 kick, hazy minor chord stabs dissolving into endless analog tape echo and warm vinyl hiss',
+  },
+  {
+    id: 'jeff-mills',
+    artistName: 'Jeff Mills',
+    aliases: ['jeff mills', 'axis', 'the bells', 'detroit techno'],
+    eraLabel: 'Detroit Hypnotic Techno',
+    subGenre: 'Detroit Techno',
+    bpm: 136,
+    key: 'A minor',
+    groove: 'Straight 4/4',
+    energy: 'Explosive',
+    moods: ['Relentless', 'Futuristic', 'Hypnotic', 'Raw', 'Driving'],
+    instrumentIds: ['roland-tr909', 'sh-101', 'analog-sine-sub', 'jupiter-8'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Punchy 909' },
+      transientShaper: { enabled: true, value: 'Punchy Attack' },
+      mediumEra: { enabled: true, value: '90s Analog Vinyl' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Relentless 909 machine precision at 136 BPM, looping sci-fi SH-101 metallic bell sequence, tight polyrhythmic ride cymbals and raw Detroit vinyl punch',
+  },
+  {
+    id: 'richie-hawtin',
+    artistName: 'Richie Hawtin / Plastikman',
+    aliases: ['richie hawtin', 'plastikman', 'minus', 'm_nus'],
+    eraLabel: 'Minimal & Acid Techno',
+    subGenre: 'Minimal Techno',
+    blend: { secondarySubGenre: 'Acid Techno', ratio: 65 },
+    bpm: 129,
+    key: 'F minor',
+    groove: 'Rolling 16th',
+    energy: 'High',
+    moods: ['Minimalist', 'Hypnotic', 'Acidic', 'Eerie', 'Dark'],
+    instrumentIds: ['roland-tb303', 'roland-tr909', 'roland-tr808', 'analog-sine-sub'],
+    mixOverrides: {
+      subMono: { enabled: true, value: 'Mono <90Hz' },
+      reverbEngine: { enabled: true, value: 'Bone Dry' },
+      delayMatrix: { enabled: true, value: 'Granular Pitch Delay' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'Ultra-minimalist surgical click-and-sub architecture, slow-morphing 303 acid resonance, micro-edited 808/909 percussion and tense negative space',
+  },
+  {
+    id: 'daft-punk',
+    artistName: 'Daft Punk (French Touch)',
+    aliases: ['daft punk', 'french house', 'homework', 'discovery'],
+    eraLabel: 'French / Nu-Disco House',
+    subGenre: 'French / Nu-Disco House',
+    bpm: 122,
+    key: 'G minor',
+    groove: 'Swung 16ths',
+    energy: 'High',
+    moods: ['Groovy', 'Euphoric', 'Nostalgic', 'Futuristic', 'Warm'],
+    instrumentIds: ['roland-tr909', 'roland-tr707', 'vocoder-voice', 'rhodes-mk1', 'moog-minimoog'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Heavy French-House Duck' },
+      busCompression: { enabled: true, value: 'Parallel NY Crunch' },
+      mediumEra: { enabled: true, value: '90s Analog Vinyl' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Heavy French-House sidechain pumping on filtered disco chord loops, crunchy 909/707 drum compression, funky slap bassline and analog talkbox/vocoder hooks',
+  },
+  {
+    id: 'peggy-gou',
+    artistName: 'Peggy Gou',
+    aliases: ['peggy gou', 'gudu', 'nanana'],
+    eraLabel: 'Classic / Retro 90s House',
+    subGenre: 'Chicago / Classic House',
+    bpm: 125,
+    key: 'D minor',
+    groove: 'Swung 16ths',
+    energy: 'High',
+    moods: ['Groovy', 'Uplifting', 'Nostalgic', 'Sensual', 'Warm'],
+    instrumentIds: ['korg-m1-piano', 'roland-tr909', 'moog-minimoog', 'congas', 'diva-house-vocal'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Punchy 909' },
+      saturation: { enabled: true, value: 'Warm Tape 15ips' },
+      mediumEra: { enabled: true, value: '90s Analog Vinyl' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      '90s Balearic-inspired house groove, bright Korg M1 piano chords, bouncy analog organ bass, crisp 909 claps and effortless spoken-sung club hook',
+  },
+  {
+    id: 'armin-van-buuren',
+    artistName: 'Armin van Buuren',
+    aliases: ['armin van buuren', 'asot', 'a state of trance', 'uplifting'],
+    eraLabel: 'Uplifting Festival Trance',
+    subGenre: 'Uplifting Trance',
+    bpm: 138,
+    key: 'A Harmonic Minor',
+    groove: 'Rolling 16th',
+    energy: 'Explosive',
+    moods: ['Euphoric', 'Uplifting', 'Cinematic', 'Transcendent', 'Peak-Time'],
+    instrumentIds: ['supersaw-lead', 'rolling-psy-bass', 'grand-piano', 'string-ensemble-legato', 'white-noise-riser'],
+    mixOverrides: {
+      sidechain: { enabled: true, value: 'Classic 4/4 Pump' },
+      reverbEngine: { enabled: true, value: 'Massive Shimmer Hall' },
+      busCompression: { enabled: true, value: 'Multiband OTT Glue' },
+      loudnessTarget: { enabled: true, value: 'Festival -6 LUFS' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      '138 BPM stadium trance anthem, rolling offbeat bassline, emotional grand piano and string breakdown, towering supersaw lead climax with massive shimmer reverb',
+  },
+  {
+    id: 'paul-van-dyk',
+    artistName: 'Paul van Dyk',
+    aliases: ['paul van dyk', 'vandit', 'for an angel', 'berlin trance'],
+    eraLabel: 'Classic Energetic Trance',
+    subGenre: 'Tech Trance',
+    blend: { secondarySubGenre: 'Uplifting Trance', ratio: 60 },
+    bpm: 138,
+    key: 'E minor',
+    groove: 'Rolling 16th',
+    energy: 'Explosive',
+    moods: ['Driving', 'Euphoric', 'Uplifting', 'Relentless', 'Atmospheric'],
+    instrumentIds: ['supersaw-lead', 'roland-tr909', 'virus-ti', 'sh-101', 'white-noise-riser'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Clicky Transient' },
+      delayMatrix: { enabled: true, value: 'Dotted-8th Ping-Pong' },
+      loudnessTarget: { enabled: true, value: 'Club Ready -8 LUFS' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      'High-velocity Berlin club trance, driving 909 kick and rolling bass, crystalline dotted-8th ping-pong pluck arpeggios and soaring emotional synth melodies',
+  },
+  {
+    id: 'infected-mushroom',
+    artistName: 'Infected Mushroom',
+    aliases: ['infected mushroom', 'psytrance glitch', 'vicious delicious'],
+    eraLabel: 'Psytrance & Glitch Hybrid',
+    subGenre: 'Psytrance (Full-On)',
+    bpm: 144,
+    key: 'E Phrygian',
+    groove: 'Rolling 16th',
+    energy: 'Explosive',
+    moods: ['Psychedelic', 'Trippy', 'Aggressive', 'Cybernetic', 'Cosmic'],
+    instrumentIds: ['rolling-psy-bass', 'virus-ti', 'roland-tb303', 'chopped-vocal-formants', 'white-noise-riser'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Clicky Transient' },
+      bassTexture: { enabled: true, value: 'Rolling 16th Psy' },
+      transientShaper: { enabled: true, value: 'Punchy Attack' },
+      stereoWidth: { enabled: true, value: 'Hyper-Wide Binaural' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Hyper-detailed 144 BPM psychedelic sound design, locked clicky kick and rolling 16th psy-bass, granular vocal glitches, rapid-fire FM fills and Phrygian acid leads',
+  },
+  {
+    id: 'vini-vici',
+    artistName: 'Vini Vici',
+    aliases: ['vini vici', 'free tibet', 'tribal psytrance'],
+    eraLabel: 'Tribal Progressive Psytrance',
+    subGenre: 'Progressive Psytrance',
+    bpm: 138,
+    key: 'F minor',
+    groove: 'Rolling 16th',
+    energy: 'Explosive',
+    moods: ['Tribal', 'Spiritual', 'Psychedelic', 'Peak-Time', 'Ritualistic'],
+    instrumentIds: ['rolling-psy-bass', 'duduk', 'taiko', 'ethereal-choir', 'roland-tb303'],
+    mixOverrides: {
+      kickCharacter: { enabled: true, value: 'Clicky Transient' },
+      bassTexture: { enabled: true, value: 'Rolling 16th Psy' },
+      loudnessTarget: { enabled: true, value: 'Festival -6 LUFS' },
+    },
+    vocalMode: 'hooks',
+    sonicConcept:
+      'Festival tribal psytrance ritual, triplet rolling bassline drops, ancient duduk and ethnic vocal chants over massive taiko hits and laser-sharp synth risers',
+  },
+  {
+    id: 'frankie-knuckles',
+    artistName: 'Frankie Knuckles',
+    aliases: ['frankie knuckles', 'warehouse chicago', 'godfather of house'],
+    eraLabel: 'Chicago Classic House',
+    subGenre: 'Chicago / Classic House',
+    bpm: 122,
+    key: 'C minor',
+    groove: 'Swung 16ths',
+    energy: 'Medium',
+    moods: ['Warm', 'Spiritual', 'Groovy', 'Nostalgic', 'Uplifting'],
+    instrumentIds: ['roland-tr909', 'roland-tr707', 'korg-m1-piano', 'hammond-b3', 'diva-house-vocal'],
+    mixOverrides: {
+      saturation: { enabled: true, value: 'Warm Tape 15ips' },
+      reverbEngine: { enabled: true, value: 'Vintage Plate' },
+      mediumEra: { enabled: true, value: '90s Analog Vinyl' },
+    },
+    vocalMode: 'full-lyrics',
+    sonicConcept:
+      'Soulful 1980s Chicago Warehouse house, warm 909/707 drum machine swing, uplifting gospel piano & Hammond organ chords and heartfelt diva vocals',
+  },
+  {
+    id: 'mala-dubstep',
+    artistName: 'Mala / Digital Mystikz',
+    aliases: ['mala', 'digital mystikz', 'dmz', 'uk dubwise'],
+    eraLabel: 'UK Deep Dubwise / Bass',
+    subGenre: 'UK Bass / Dubwise',
+    bpm: 140,
+    key: 'C minor',
+    groove: 'Half-Time Dub',
+    energy: 'High',
+    moods: ['Deep', 'Dubby', 'Dark', 'Spiritual', 'Nocturnal'],
+    instrumentIds: ['analog-sine-sub', 'reese-bass', 'dub-siren', 'tape-delay-fx', 'spring-reverb-fx'],
+    mixOverrides: {
+      subMono: { enabled: true, value: 'Mono <90Hz' },
+      reverbEngine: { enabled: true, value: 'Spring Dub Tank' },
+      delayMatrix: { enabled: true, value: 'Dub Feedback Oscillation' },
+      mediumEra: { enabled: true, value: 'Dubplate Acetate' },
+    },
+    vocalMode: 'instrumental',
+    sonicConcept:
+      '140 BPM half-time South London sound system meditation, chest-rattling pure sine sub-bass weight, sparse rimshot snare with cavernous dub echo and dark atmospheric pads',
+  },
+];
+
+export function findProducerDnaByQuery(query: string): ProducerDnaSignature | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  return (
+    PRODUCER_DNA_DATABASE.find(
+      (entry) =>
+        entry.artistName.toLowerCase().includes(q) ||
+        entry.aliases.some((a) => a.includes(q) || q.includes(a))
+    ) ?? null
+  );
+}

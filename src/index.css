@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --studio-bg: #08090c;
+    --studio-panel: #10131a;
+    --studio-panel-elevated: #161b26;
+    --studio-border: #1e2433;
+    --studio-text: #f1f5f9;
+    --studio-muted: #8b95a8;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #263044 #0b0e14;
+  }
+
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0b0e14;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #263044;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3b4a68;
+  }
+}
+
+.studio-rack {
+  background: linear-gradient(180deg, rgba(22, 27, 38, 0.92) 0%, rgba(13, 16, 23, 0.96) 100%);
+  border: 1px solid #1e2433;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.045),
+    0 12px 32px -12px rgba(0, 0, 0, 0.7);
+}
+
+.daw-drag {
+  -webkit-app-region: drag;
+}
+
+.daw-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.studio-grid-bg {
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(6, 182, 212, 0.06), transparent 45%),
+    radial-gradient(circle at 85% 10%, rgba(99, 102, 241, 0.06), transparent 40%),
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+}
