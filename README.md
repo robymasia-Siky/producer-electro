@@ -97,6 +97,13 @@ GitHub Actions (`.github/workflows/build.yml`) is pre-configured to run CI tests
 
 ---
 
+## Documentation
+
+- **[Manuale Completo del Software](docs/MANUALE_SOFTWARE.md)** — Guida dettagliata a tutti i rack, Sonic DNA Translator, Preview Web Audio, Camelot Wheel, Clash Advisor, EP Pack e scorciatoie DAW.
+- **[Guida Modelli AI Locali & Modelfile](docs/GUIDA_MODELLO_OLLAMA.md)** — Istruzioni passo-passo per creare `producer-ai`, `producer-pro` (1-click) ed esportare dataset QLoRA per RTX 4060.
+
+---
+
 ## License
 
 Released under the [MIT License](LICENSE).
