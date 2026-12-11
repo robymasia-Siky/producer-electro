@@ -13,6 +13,10 @@ import {
 } from '../src/utils/producerBrain.ts';
 import { buildMidiPackForConfig } from '../electron/ableton/midiPatternEngine.ts';
 import { buildAutomationPoints } from '../electron/ableton/abletonBridge.ts';
+import {
+  buildSoundEngineerBrief,
+  SOUND_ENGINEERING_KNOWLEDGE,
+} from '../src/data/soundEngineeringKnowledge.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
 
@@ -284,4 +288,12 @@ test('Suno Stem-Layer Mode isolates Kick & Sub and Ableton MIDI pack builds 4 tr
   });
   assert.equal(autoPts.length, 16);
   assert.ok(autoPts[0].value < autoPts[autoPts.length - 1].value);
+});
+
+test('Sound Engineering Knowledge Base computes BPM-synced timing and Ableton device rules', () => {
+  assert.ok(SOUND_ENGINEERING_KNOWLEDGE.length >= 8);
+  const brief = buildSoundEngineerBrief(125);
+  assert.ok(brief.includes('1/16 note = 120 ms'));
+  assert.ok(brief.includes('EQ Eight'));
+  assert.ok(brief.includes('Auto Filter'));
 });

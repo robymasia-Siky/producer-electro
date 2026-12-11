@@ -72,3 +72,42 @@
   - **Extend Drop 2 / Extend DJ Outro:** genera i tag di continuazione mantenendo invariato lo *Style Prompt*.
   - **Release / EP (3x):** genera in 1 click **Original Club Mix**, **Dub / Instrumental Version** e **Radio Edit** esportabili insieme in `.md`.
 - **Self-Learning Memory:** vota **👍 Funziona (Impara)** per salvare il prompt nei *Gold Examples* locali (usati automaticamente da `producer-ai`, `Idea Spark`, `AI Lyrics Spark` e `producer-pro`), oppure **Dataset QLoRA .jsonl** per esportare il dataset di addestramento.
+
+---
+
+## 8. Producer AI Command Chat + Voce Neurale HD (Prima Pagina)
+
+Sempre visibile in cima alla schermata principale, senza dover aprire finestre esterne:
+- **Controllo in Linguaggio Naturale:** scrivi al tuo modello locale (`producer-ai` / `producer-pro`) per modificare al volo Genere, BPM, Key, Energy, Concept, selezionare uno Stem e generare prompt per Suno.
+- **Costruzione Diretta in Ableton:** chiedi alla chat di creare tracce MIDI, caricare strumenti nativi (`Drum Rack`, `Operator`, `Wavetable`, `Drift`, `Simpler`), effetti (`Auto Filter`, `Echo`, `Reverb`, `Saturator`, `EQ Eight`, `Glue Compressor`, `Utility`) e **automazioni sulle clip** (`Auto Filter Frequency sweep`, `Echo Feedback`, ecc.).
+- **Voce Neurale HD (Online):** attiva **Voce HD** e scegli una voce naturale italiana/inglese (`Giuseppe`, `Isabella`, `Diego`, `Elsa`, `Andrew`, `Ava`) per ascoltare risposte fluide ad alta fedeltà.
+
+---
+
+## 9. Suno v6 Engine Controls, Stem-Layer Mode & Suno Studio Bridge
+
+- **Suno v6 Engine Controls** (nel Rack *Arrangement & Vocals*): configura **Vocal Gender** (`Auto / Male / Female`), **Duration** (`Auto` o `1:00–8:00`), **Max Mode**, **Weirdness** (`0–100%`), **Style Influence** (`0–100%`), **Variety** (`0–100%`) e **Personalize**, con pulsante **Auto-Tune da Genere**.
+- **Suno Stem-Layer Mode** (sopra *Generate Prompt*): isola un singolo livello alla volta (`Full Mix`, `Kick & Sub`, `Drums & Perc`, `Bassline`, `Lead / Arp`, `Pad / Atmos`, `Vocals / Choir`, `FX & Risers`), inserendo automaticamente gli strumenti opposti nell'*Exclude Prompt*.
+- **Invia a Suno (Bridge Integrato):** apre `suno.com/create` in una finestra Electron dedicata (dove accedi col tuo account Suno) e compila automaticamente *Custom Mode*, *Title*, *Style of Music*, *Lyrics*, *Exclude Styles*, *Vocal Gender* e gli slider.
+
+---
+
+## 10. Rack 5 — Ableton Live Studio Bridge (MIDI, Mix/Master Nativo & Automazioni)
+
+1. Clicca **Installa Remote Script** per copiare `ProducerElectroAbleton` nella cartella *User Remote Scripts* di Ableton Live (compatibile anche con `ahujasid/ableton-mcp` sulla porta `9877`, **senza bisogno di Max for Live**).
+2. In Ableton Live vai in **Settings > Link, Tempo & MIDI > Control Surface** e seleziona `ProducerElectroAbleton`.
+3. Torna in Producer Electro, clicca **Connetti Ableton**, poi **Costruisci Sessione, MIDI & Mastering in Ableton Live**:
+   - Imposta il **BPM** del progetto.
+   - Crea le **tracce Audio** per gli stem Suno selezionati.
+   - Genera **4 tracce MIDI nella tua Key** (`PE Drums` + `Drum Rack`, `PE Sub & Bass` + `Operator`, `PE Pad / Chords` + `Wavetable`, `PE Lead / Arp` + `Drift`).
+   - Carica la **Catena Mix & Mastering Nativa Ableton** dalle tue selezioni (`Compressor` Sidechain, `Echo`, `Reverb` sulle tracce; `Utility`, `EQ Eight`, `Saturator`, `Glue Compressor`, `Limiter` sul Master).
+
+---
+
+## 11. Cervello da Ingegnere del Suono & Mastering
+
+Il modello locale (`producer-ai` / `producer-pro`) integra regole tecniche da ingegnere del suono per consigli, mix e automazioni:
+- **Sub & Fase:** sub-bass mono `< 120 Hz` (`Utility Bass Mono` + `M/S Side HPF`).
+- **Kick/Bass Pocket:** separazione di `2–4 dB` sulla fondamentale del kick (`50–65 Hz`) + Sidechain sincronizzato al BPM (`1/16 = 60000 / (BPM × 4) ms`).
+- **Pulizia Spettrale:** controllo `200–400 Hz` (mud zone), presenza `2.5–4.5 kHz` e aria `> 10 kHz`.
+- **Gain Staging & LUFS:** `-6 dBFS` pre-master headroom, `Glue Compressor` (`10–30 ms` attack, `1–3 dB GR`), target `-6/-8 LUFS` (`-0.3 dBTP`) Club o `-10/-12 LUFS` (`-1.0 dBTP`) Streaming.

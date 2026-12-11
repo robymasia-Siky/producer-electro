@@ -14,6 +14,7 @@ import {
 } from '../../src/data/producerDnaDatabase.ts';
 import { GENRE_DATABASE } from '../../src/data/genres.ts';
 import { WORLD_INSTRUMENTS } from '../../src/data/instruments.ts';
+import { buildSoundEngineerBrief } from '../../src/data/soundEngineeringKnowledge.ts';
 import type { AbletonChatTrackPlan } from '../ableton/abletonBridge';
 import type {
   ConceptSparkOption,
@@ -753,6 +754,8 @@ CURRENT STUDIO STATE:
 - Stem Target: ${config.stemTarget ?? 'full'}
 - Ableton Live Connected: ${abletonConnected}
 - Valid SubGenres: ${validSubGenres.join(', ')}
+
+${buildSoundEngineerBrief(config.bpm)}
 
 Return ONLY valid JSON:
 {

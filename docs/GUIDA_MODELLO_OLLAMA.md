@@ -67,3 +67,13 @@ Dall'interno del modale Ollama dell'app puoi anche scaricare in 1 click:
    ```bash
    ollama create mio-producer-custom -f Modelfile
    ```
+
+---
+
+## 6. Conoscenze da Ingegnere del Suono & Ableton Bridge nel Modello
+
+Sia `Modelfile.producer-ai` che il generatore 1-click di `producer-pro` (e la **Producer AI Command Chat**) integrano ora le regole di **Sound Engineering & Mastering**:
+- Calcolo automatico del rilascio Sidechain in millisecondi in base al BPM (`1/16 = 60000 / (BPM × 4) ms`).
+- Coerenza di fase del Sub-Bass (`< 120 Hz` mono con `Utility` e filtro passa-alto sul canale Side).
+- Gestione headroom (`-6 dBFS`), compressione bus (`Glue Compressor`), saturazione armonica (`Saturator`) e target LUFS / True Peak (`-0.3 dBTP` Club vs `-1.0 dBTP` Streaming).
+- Pianificazione di **tracce MIDI**, **strumenti nativi Ableton** (`Drum Rack`, `Operator`, `Wavetable`, `Drift`, `Simpler`) e **automazioni su clip** (`Auto Filter Frequency`, `Echo Feedback`, `Reverb Dry/Wet`).
