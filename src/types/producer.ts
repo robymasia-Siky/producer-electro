@@ -228,6 +228,17 @@ export interface MixMasteringState {
 }
 
 export type VocalMode = 'instrumental' | 'hooks' | 'full-lyrics';
+export type VocalGender = 'auto' | 'male' | 'female';
+
+export interface SunoAdvancedSettings {
+  vocalGender: VocalGender;
+  durationSec: number | null; // null = auto from trackLength
+  maxMode: boolean;
+  weirdness: number; // 0-100 (Experimental results)
+  styleInfluence: number; // 0-100 (Loose -> Strict)
+  variety: number; // 0-100 (Exact style -> High variety)
+  personalize: boolean;
+}
 export type ChoirMode =
   | 'none'
   | 'gospel-house'
@@ -338,6 +349,7 @@ export interface ProducerConfig {
   instrumentFx: InstrumentFxOption[];
   customLyrics: string;
   excludeStyles: string;
+  sunoSettings?: SunoAdvancedSettings;
 }
 
 export interface GeneratedPromptResult {

@@ -9,8 +9,71 @@ import type {
   MixMasteringState,
   ProducerConfig,
   SelectedInstrument,
+  SunoAdvancedSettings,
   TrackLength,
 } from '../types/producer';
+
+export const DEFAULT_SUNO_SETTINGS: SunoAdvancedSettings = {
+  vocalGender: 'auto',
+  durationSec: null,
+  maxMode: true,
+  weirdness: 25,
+  styleInfluence: 70,
+  variety: 15,
+  personalize: false,
+};
+
+export const TRACK_LENGTH_DEFAULT_SEC: Record<TrackLength, number> = {
+  teaser: 90,
+  radio: 180,
+  club: 330,
+  extended: 480,
+};
+
+export function getSunoSettings(config: ProducerConfig): SunoAdvancedSettings {
+  return {
+    ...DEFAULT_SUNO_SETTINGS,
+    ...(config.sunoSettings ?? {}),
+  };
+}
+
+export function getEffectiveDurationSec(config: ProducerConfig): number {
+  const suno = getSunoSettings(config);
+  return suno.durationSec ?? TRACK_LENGTH_DEFAULT_SEC[config.trackLength];
+}
+
+export function formatDurationMmSs(totalSec: number): string {
+  const clamped = Math.max(30, Math.round(totalSec));
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function suggestSunoSettings(config: ProducerConfig): SunoAdvancedSettings {
+  const current = getSunoSettings(config);
+  const sub = config.subGenre.toLowerCase();
+  const isExperimental =
+    sub.includes('psy') ||
+    sub.includes('industrial') ||
+    sub.includes('acid') ||
+    sub.includes('space') ||
+    sub.includes('hi-tech') ||
+    config.moods.some((m) => m === 'Psychedelic' || m === 'Trippy' || m === 'Eerie' || m === 'Cybernetic');
+
+  const isDubOrAmbient = config.mainGenre === 'Dub' || sub.includes('ambient') || sub.includes('dub techno');
+
+  const weirdness = isExperimental ? 62 : isDubOrAmbient ? 45 : 24;
+  const styleInfluence = isExperimental ? 55 : isDubOrAmbient ? 65 : 78;
+  const variety = isExperimental ? 35 : isDubOrAmbient ? 25 : 12;
+
+  return {
+    ...current,
+    maxMode: true,
+    weirdness,
+    styleInfluence,
+    variety,
+  };
+}
 
 export interface BlendedGenreSpec {
   title: string;
@@ -206,7 +269,11 @@ function pickClubLines(
 function buildVocalDescriptorTags(config: ProducerConfig): string[] {
   if (config.vocalMode === 'instrumental') return ['instrumental only', 'no vocals'];
 
+  const suno = getSunoSettings(config);
   const tags: string[] = [];
+  if (suno.vocalGender !== 'auto') {
+    tags.push(`${suno.vocalGender} vocals`);
+  }
   if (config.vocalStyle.trim()) tags.push(config.vocalStyle.trim());
   tags.push(`${config.primaryLanguage} vocals`);
   if (config.secondaryLanguage !== 'None' && config.secondaryLanguage !== config.primaryLanguage) {
@@ -292,6 +359,11 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
   const vocalTags = buildVocalDescriptorTags(config);
   const instFxTags = config.instrumentFx.map((fx) => `${fx}`);
   const moodTags = config.moods.map((m) => m.toLowerCase());
+  const suno = getSunoSettings(config);
+  const sunoModeTags =
+    config.targetPlatform === 'suno' && suno.maxMode
+      ? ['studio master fidelity']
+      : [];
 
   const coreParts: string[] = [
     genreLabel,
@@ -306,6 +378,7 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     ...instFxTags,
     ...vocalTags,
     ...mixTags,
+    ...sunoModeTags,
     primarySpec.grooveSignature,
     blended ? blended.soundDesignDNA : primarySpec.soundDesignDNA,
   ];
@@ -743,6 +816,7 @@ export function buildOllamaUserPrompt(
       arrangementSections: activeSections,
       vocal: {
         mode: config.vocalMode,
+        gender: getSunoSettings(config).vocalGender,
         style: config.vocalStyle,
         choir: config.choirMode,
         primaryLanguage: config.primaryLanguage,
@@ -751,6 +825,17 @@ export function buildOllamaUserPrompt(
         fx: config.vocalFx,
         customLyrics: config.customLyrics,
       },
+      sunoControls:
+        config.targetPlatform === 'suno'
+          ? {
+              duration: formatDurationMmSs(getEffectiveDurationSec(config)),
+              maxMode: getSunoSettings(config).maxMode,
+              weirdnessPercent: getSunoSettings(config).weirdness,
+              styleInfluencePercent: getSunoSettings(config).styleInfluence,
+              varietyPercent: getSunoSettings(config).variety,
+              personalize: getSunoSettings(config).personalize,
+            }
+          : null,
       excludeStyles: config.excludeStyles,
       genreDNA: {
         grooveSignature: primarySpec.grooveSignature,

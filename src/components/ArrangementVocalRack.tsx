@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   Ban,
+  Clock,
   Globe,
   Layers,
   Loader2,
@@ -9,11 +10,19 @@ import {
   MicOff,
   Music2,
   Power,
+  Sliders,
   Sparkles,
   Users,
   Wand2,
+  Zap,
 } from 'lucide-react';
 import { findRelevantGoldExamples } from '../utils/learningEngine.ts';
+import {
+  formatDurationMmSs,
+  getEffectiveDurationSec,
+  getSunoSettings,
+  suggestSunoSettings,
+} from '../utils/producerBrain.ts';
 import type {
   ArrangementSectionId,
   ChoirMode,
@@ -22,8 +31,10 @@ import type {
   LearnedExample,
   LyricSparkOption,
   ProducerConfig,
+  SunoAdvancedSettings,
   VocalChopStyle,
   VocalFxOption,
+  VocalGender,
   VocalMode,
 } from '../types/producer.ts';
 
@@ -121,6 +132,17 @@ export const ArrangementVocalRack: React.FC<ArrangementVocalRackProps> = ({
   const [loadingLyrics, setLoadingLyrics] = useState(false);
 
   const enabledSections = config.arrangement.filter((s) => s.enabled);
+  const suno = getSunoSettings(config);
+  const effectiveDurationSec = getEffectiveDurationSec(config);
+
+  const updateSuno = (patch: Partial<SunoAdvancedSettings>) => {
+    onChangeConfig({
+      sunoSettings: {
+        ...suno,
+        ...patch,
+      },
+    });
+  };
 
   const handleGenerateLyricSparks = async () => {
     setLoadingLyrics(true);
@@ -443,6 +465,32 @@ export const ArrangementVocalRack: React.FC<ArrangementVocalRackProps> = ({
         {/* Vocal Controls (when not instrumental) */}
         {config.vocalMode !== 'instrumental' && (
           <div className="rounded-xl bg-[#0B0E15] border border-cyan-500/20 p-4 space-y-5">
+            {/* Vocal Gender */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Vocal Gender (Suno)
+              </label>
+              <div className="inline-flex rounded-lg bg-[#08090C] border border-[#1E2433] p-0.5">
+                {(['auto', 'male', 'female'] as VocalGender[]).map((g) => {
+                  const active = suno.vocalGender === g;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => updateSuno({ vocalGender: g })}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Vocal Style */}
             <div className="space-y-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
@@ -715,6 +763,225 @@ export const ArrangementVocalRack: React.FC<ArrangementVocalRackProps> = ({
           })}
         </div>
       </div>
+
+      {/* Suno v6 Engine Controls */}
+      {config.targetPlatform === 'suno' && (
+        <div className="space-y-4 pt-2 border-t border-[#1E2433]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sliders className="h-4 w-4 text-cyan-400" />
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Suno v6 Engine Controls
+                </h3>
+                <p className="font-mono text-[10px] text-slate-400">
+                  Vocal Gender · Duration · Max Mode · Weirdness · Style Influence · Variety · Personalize
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeConfig({ sunoSettings: suggestSunoSettings(config) })}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 transition-colors cursor-pointer"
+            >
+              <Sparkles className="h-3 w-3" />
+              Auto-Tune da Genere
+            </button>
+          </div>
+
+          <div className="rounded-xl bg-[#0B0E15] border border-[#1E2433] p-4 space-y-4">
+            {/* Top Row: Vocal Gender, Max Mode, Personalize */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Vocal Gender */}
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Vocal Gender
+                </span>
+                <div className="grid grid-cols-3 rounded-lg bg-[#08090C] border border-[#1E2433] p-0.5">
+                  {(['auto', 'male', 'female'] as VocalGender[]).map((g) => (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => updateSuno({ vocalGender: g })}
+                      className={`rounded-md py-1 text-[11px] font-medium capitalize transition-colors cursor-pointer ${
+                        suno.vocalGender === g
+                          ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
+                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Max Mode */}
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Max Mode
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateSuno({ maxMode: !suno.maxMode })}
+                  aria-pressed={suno.maxMode}
+                  className={`w-full flex items-center justify-between rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                    suno.maxMode
+                      ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
+                      : 'bg-[#08090C] border-[#1E2433] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Zap className="h-3 w-3" />
+                    Max Mode
+                  </span>
+                  <span className="font-mono text-[10px]">{suno.maxMode ? 'ON' : 'OFF'}</span>
+                </button>
+              </div>
+
+              {/* Personalize */}
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Personalize
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateSuno({ personalize: !suno.personalize })}
+                  aria-pressed={suno.personalize}
+                  className={`w-full flex items-center justify-between rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                    suno.personalize
+                      ? 'bg-indigo-500/20 border-indigo-400/45 text-indigo-200'
+                      : 'bg-[#08090C] border-[#1E2433] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>Personalize</span>
+                  <span className="font-mono text-[10px]">{suno.personalize ? 'ON' : 'OFF'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Duration Slider */}
+            <div className="space-y-1.5 pt-2 border-t border-[#161B26]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                  <Clock className="h-3.5 w-3.5 text-cyan-400" />
+                  Duration
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateSuno({
+                        durationSec: suno.durationSec === null ? effectiveDurationSec : null,
+                      })
+                    }
+                    className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition-colors cursor-pointer ${
+                      suno.durationSec === null
+                        ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                        : 'bg-[#08090C] border-[#1E2433] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {suno.durationSec === null ? 'AUTO (FROM LENGTH)' : 'CUSTOM'}
+                  </button>
+                  <span className="font-mono text-xs font-bold text-cyan-300 min-w-[38px] text-right">
+                    {formatDurationMmSs(effectiveDurationSec)}
+                  </span>
+                </div>
+              </div>
+              <input
+                type="range"
+                min={60}
+                max={480}
+                step={15}
+                value={effectiveDurationSec}
+                onChange={(e) => updateSuno({ durationSec: Number(e.target.value) })}
+                aria-label="Suno Duration"
+                className="w-full accent-cyan-400 cursor-pointer"
+              />
+            </div>
+
+            {/* 3 Suno Percentage Sliders: Weirdness, Style Influence, Variety */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#161B26]">
+              {/* Weirdness */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-200">Weirdness</span>
+                  <span className="font-mono text-[11px] font-bold text-amber-300">
+                    {suno.weirdness}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={suno.weirdness}
+                  onChange={(e) => updateSuno({ weirdness: Number(e.target.value) })}
+                  aria-label="Weirdness"
+                  className="w-full accent-amber-400 cursor-pointer"
+                />
+                <span className="block font-mono text-[10px] text-slate-400">
+                  {suno.weirdness >= 56
+                    ? 'Experimental results'
+                    : suno.weirdness >= 26
+                      ? 'Balanced creativity'
+                      : 'Safe & predictable'}
+                </span>
+              </div>
+
+              {/* Style Influence */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-200">Style Influence</span>
+                  <span className="font-mono text-[11px] font-bold text-cyan-300">
+                    {suno.styleInfluence}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={suno.styleInfluence}
+                  onChange={(e) => updateSuno({ styleInfluence: Number(e.target.value) })}
+                  aria-label="Style Influence"
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+                <span className="block font-mono text-[10px] text-slate-400">
+                  {suno.styleInfluence <= 35
+                    ? 'Loose'
+                    : suno.styleInfluence <= 70
+                      ? 'Balanced'
+                      : 'Strict adherence'}
+                </span>
+              </div>
+
+              {/* Variety */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-200">Variety</span>
+                  <span className="font-mono text-[11px] font-bold text-emerald-300">
+                    {suno.variety}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={suno.variety}
+                  onChange={(e) => updateSuno({ variety: Number(e.target.value) })}
+                  aria-label="Variety"
+                  className="w-full accent-emerald-400 cursor-pointer"
+                />
+                <span className="block font-mono text-[10px] text-slate-400">
+                  {suno.variety <= 25
+                    ? 'Exact style'
+                    : suno.variety <= 65
+                      ? 'Moderate variation'
+                      : 'High variety'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Exclude / Negative Prompt */}
       <div className="space-y-2 pt-2 border-t border-[#1E2433]">

@@ -113,6 +113,15 @@ function createInitialConfig(): ProducerConfig {
     instrumentFx: ['Filter Sweep / LFO', 'Acid Resonance'],
     customLyrics: '',
     excludeStyles: '',
+    sunoSettings: {
+      vocalGender: 'auto',
+      durationSec: null,
+      maxMode: true,
+      weirdness: 25,
+      styleInfluence: 70,
+      variety: 15,
+      personalize: false,
+    },
   };
 }
 

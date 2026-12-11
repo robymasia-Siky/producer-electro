@@ -26,6 +26,9 @@ import {
 import {
   buildEpReleasePack,
   buildSunoExtendPrompt,
+  formatDurationMmSs,
+  getEffectiveDurationSec,
+  getSunoSettings,
 } from '../utils/producerBrain.ts';
 import { EpPackModal } from './EpPackModal.tsx';
 import type {
@@ -114,6 +117,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             key: config.key,
             energy: config.energy,
             groove: config.groove,
+            sunoSettings: config.targetPlatform === 'suno' ? getSunoSettings(config) : undefined,
           },
           result,
           quality,
@@ -333,6 +337,47 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
               {result.trackTitle || config.subGenre}
             </p>
           </div>
+
+          {/* Suno v6 UI Settings Strip */}
+          {config.targetPlatform === 'suno' && (() => {
+            const suno = getSunoSettings(config);
+            const dur = formatDurationMmSs(getEffectiveDurationSec(config));
+            return (
+              <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                    Suno UI Settings (da impostare su Suno)
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">
+                    v6 Controls
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Vocal Gender: <strong className="text-cyan-300 capitalize">{suno.vocalGender}</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Duration: <strong className="text-cyan-300">{dur}</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Max Mode: <strong className={suno.maxMode ? 'text-emerald-300' : 'text-slate-400'}>{suno.maxMode ? 'ON' : 'OFF'}</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Weirdness: <strong className="text-amber-300">{suno.weirdness}%</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Style Influence: <strong className="text-cyan-300">{suno.styleInfluence}%</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Variety: <strong className="text-emerald-300">{suno.variety}%</strong>
+                  </span>
+                  <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
+                    Personalize: <strong className={suno.personalize ? 'text-indigo-300' : 'text-slate-400'}>{suno.personalize ? 'ON' : 'OFF'}</strong>
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Style Prompt Box */}
           <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-3.5 space-y-2.5">

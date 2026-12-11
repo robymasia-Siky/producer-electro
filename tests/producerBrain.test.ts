@@ -7,6 +7,9 @@ import {
   buildSmartInstrumentSelection,
   buildSunoExtendPrompt,
   fitToCharBudget,
+  formatDurationMmSs,
+  getEffectiveDurationSec,
+  suggestSunoSettings,
 } from '../src/utils/producerBrain.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
@@ -232,4 +235,28 @@ test('customLyrics with or without metatags are 100% preserved in arrangementAnd
   assert.ok(resTagged.arrangementAndLyrics.includes('[Pre-Drop]'));
   assert.ok(resTagged.arrangementAndLyrics.includes('Senti il battito'));
   assert.ok(resTagged.arrangementAndLyrics.includes('Fino all alba'));
+});
+
+test('Suno v6 settings (Vocal Gender, Duration, Max Mode, Weirdness/Style/Variety) integrate cleanly', () => {
+  const cfg = makeConfig({
+    targetPlatform: 'suno',
+    vocalMode: 'hooks',
+    sunoSettings: {
+      vocalGender: 'female',
+      durationSec: 270,
+      maxMode: true,
+      weirdness: 67,
+      styleInfluence: 20,
+      variety: 0,
+      personalize: true,
+    },
+  });
+  const res = buildDeterministicPrompt(cfg);
+  assert.ok(res.stylePrompt.toLowerCase().includes('female vocals'));
+  assert.ok(res.stylePrompt.toLowerCase().includes('studio master fidelity'));
+  assert.equal(formatDurationMmSs(getEffectiveDurationSec(cfg)), '4:30');
+
+  const psyAuto = suggestSunoSettings(makeConfig({ subGenre: 'Psytrance (Full-On)' }));
+  assert.ok(psyAuto.weirdness >= 55);
+  assert.equal(psyAuto.maxMode, true);
 });
