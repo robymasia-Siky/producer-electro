@@ -14,15 +14,42 @@ import {
 } from '../../src/data/producerDnaDatabase.ts';
 import { GENRE_DATABASE } from '../../src/data/genres.ts';
 import { WORLD_INSTRUMENTS } from '../../src/data/instruments.ts';
+import type { AbletonChatTrackPlan } from '../ableton/abletonBridge';
 import type {
   ConceptSparkOption,
+  EnergyLevel,
   GeneratedPromptResult,
   InstrumentRole,
+  KeyOption,
   LearnedExample,
   LyricSparkOption,
+  MoodOption,
   ProducerConfig,
   SelectedInstrument,
+  StemLayerTarget,
+  SubGenre,
 } from '../../src/types/producer';
+
+export interface ProducerChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface ProducerChatResult {
+  reply: string;
+  rackPatch?: {
+    mainGenre?: ProducerConfig['mainGenre'];
+    subGenre?: SubGenre;
+    bpm?: number;
+    key?: KeyOption;
+    energy?: EnergyLevel;
+    moods?: MoodOption[];
+    concept?: string;
+    stemTarget?: StemLayerTarget;
+  };
+  generatePrompt?: boolean;
+  abletonTracks?: AbletonChatTrackPlan[];
+}
 
 interface OllamaChatResponse {
   message?: { content?: string };
@@ -684,6 +711,173 @@ export class LocalLlmClient {
       };
     } catch {
       return fallback;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async chatWithProducer(
+    messages: ProducerChatMessage[],
+    config: ProducerConfig,
+    abletonConnected: boolean
+  ): Promise<ProducerChatResult> {
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    if (config.generationMode === 'instant') {
+      return {
+        reply:
+          'Sei in modalità Instant: passa a Ollama AI nell’header per chattare con il tuo modello locale (`producer-ai` / `producer-pro`) e fargli controllare Rack, Suno e Ableton.',
+      };
+    }
+
+    const model = config.ollamaModel || OLLAMA_CONFIG.defaultModel;
+    const isThinkingCapable =
+      model.toLowerCase().includes('producer-pro') ||
+      model.toLowerCase().includes('producer-ai') ||
+      model.toLowerCase().includes('spark') ||
+      model.toLowerCase().includes('qwen3') ||
+      model.toLowerCase().includes('deepseek');
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 50_000);
+
+    try {
+      const validSubGenres = Object.keys(GENRE_DATABASE);
+      const systemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, an elite electronic music producer, sound designer, and Ableton Live engineer inside Producer Electro.
+You reply in the user's language (Italian if user writes Italian) AND you can directly control:
+1. The Studio Rack (subGenre, bpm, key, energy, moods, concept, stemTarget)
+2. Suno prompt generation (set "generatePrompt": true if user asks to create/generate a prompt or stem)
+3. Ableton Live tracks with native instruments ("Drum Rack", "Operator", "Wavetable", "Drift", "Simpler"), native audio effects ("Auto Filter", "EQ Eight", "Echo", "Reverb", "Saturator", "Compressor", "Glue Compressor", "Utility"), MIDI roles ("drums"|"bass"|"pad"|"arp"), and clip automations (curve: "ramp-up"|"ramp-down"|"lfo-pulse", e.g. Auto Filter Frequency sweep or Echo Feedback).
+
+CURRENT STUDIO STATE:
+- Genre: ${config.subGenre} (${config.bpm} BPM, ${config.key}, Energy: ${config.energy})
+- Stem Target: ${config.stemTarget ?? 'full'}
+- Ableton Live Connected: ${abletonConnected}
+- Valid SubGenres: ${validSubGenres.join(', ')}
+
+Return ONLY valid JSON:
+{
+  "reply": "string (clear producer response)",
+  "rackPatch": { "subGenre": "optional exact subgenre", "bpm": 128, "key": "optional key", "energy": "optional", "concept": "optional", "stemTarget": "optional full|kick-sub|drums-perc|bassline|lead-arp|pad-atmos|vocals|fx-risers" },
+  "generatePrompt": boolean,
+  "abletonTracks": [
+    {
+      "trackName": "string",
+      "nativeInstrument": "Operator|Wavetable|Drift|Drum Rack|Simpler",
+      "midiRole": "drums|bass|pad|arp",
+      "effects": ["Auto Filter"],
+      "automations": [{ "deviceName": "Auto Filter", "parameterName": "Frequency", "curve": "ramp-up", "startValue": 0.15, "endValue": 0.9, "lengthBeats": 16 }]
+    }
+  ]
+}
+If the user is only asking a question without asking to change settings or build tracks, omit rackPatch/abletonTracks or leave them empty and set generatePrompt: false.`;
+
+      const res = await this.fetchImpl(`${this.endpoint}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model,
+          stream: false,
+          ...(isThinkingCapable ? { think: false } : {}),
+          format: 'json',
+          options: { temperature: 0.65, num_predict: 900 },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+          ],
+        }),
+      });
+
+      if (!res.ok) {
+        return {
+          reply: `Ollama non ha risposto (HTTP ${res.status}). Verifica che Ollama sia avviato con il modello ${model}.`,
+        };
+      }
+
+      const data = (await res.json()) as OllamaChatResponse;
+      const rawText = data.message?.content ?? data.response ?? '';
+      const parsed = extractJsonFromLlmText(rawText);
+
+      if (!parsed) {
+        return {
+          reply: rawText.trim() || `Richiesta ricevuta ("${lastUser.slice(0, 60)}"), ma il modello non ha restituito JSON valido.`,
+        };
+      }
+
+      const reply =
+        typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : 'Operazione completata.';
+
+      const rawPatch =
+        parsed.rackPatch && typeof parsed.rackPatch === 'object'
+          ? (parsed.rackPatch as Record<string, unknown>)
+          : null;
+
+      const rackPatch: ProducerChatResult['rackPatch'] = rawPatch ? {} : undefined;
+      if (rawPatch && rackPatch) {
+        if (typeof rawPatch.subGenre === 'string' && rawPatch.subGenre in GENRE_DATABASE) {
+          const sub = rawPatch.subGenre as SubGenre;
+          rackPatch.subGenre = sub;
+          rackPatch.mainGenre = GENRE_DATABASE[sub].mainGenre;
+        }
+        if (typeof rawPatch.bpm === 'number' && rawPatch.bpm >= 65 && rawPatch.bpm <= 190) {
+          rackPatch.bpm = Math.round(rawPatch.bpm);
+        }
+        if (typeof rawPatch.key === 'string' && rawPatch.key.trim()) {
+          rackPatch.key = rawPatch.key.trim() as KeyOption;
+        }
+        if (
+          typeof rawPatch.energy === 'string' &&
+          ['Low', 'Medium', 'High', 'Peak', 'Explosive'].includes(rawPatch.energy)
+        ) {
+          rackPatch.energy = rawPatch.energy as EnergyLevel;
+        }
+        if (typeof rawPatch.concept === 'string' && rawPatch.concept.trim()) {
+          rackPatch.concept = rawPatch.concept.trim();
+        }
+        if (
+          typeof rawPatch.stemTarget === 'string' &&
+          ['full', 'kick-sub', 'drums-perc', 'bassline', 'lead-arp', 'pad-atmos', 'vocals', 'fx-risers'].includes(
+            rawPatch.stemTarget
+          )
+        ) {
+          rackPatch.stemTarget = rawPatch.stemTarget as StemLayerTarget;
+        }
+      }
+
+      const abletonTracks: AbletonChatTrackPlan[] = Array.isArray(parsed.abletonTracks)
+        ? parsed.abletonTracks
+            .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+            .slice(0, 8)
+            .map((t) => ({
+              trackName: typeof t.trackName === 'string' ? t.trackName : 'PE Track',
+              nativeInstrument:
+                typeof t.nativeInstrument === 'string' ? t.nativeInstrument : 'Operator',
+              midiRole:
+                t.midiRole === 'drums' ||
+                t.midiRole === 'bass' ||
+                t.midiRole === 'pad' ||
+                t.midiRole === 'arp'
+                  ? t.midiRole
+                  : 'arp',
+              effects: Array.isArray(t.effects) ? t.effects.map(String).slice(0, 5) : [],
+              automations: Array.isArray(t.automations)
+                ? (t.automations as AbletonChatTrackPlan['automations'])
+                : [],
+            }))
+        : [];
+
+      return {
+        reply,
+        rackPatch: rackPatch && Object.keys(rackPatch).length > 0 ? rackPatch : undefined,
+        generatePrompt: Boolean(parsed.generatePrompt),
+        abletonTracks: abletonTracks.length > 0 ? abletonTracks : undefined,
+      };
+    } catch {
+      return {
+        reply: 'Errore di comunicazione con Ollama. Assicurati che il motore locale sia avviato.',
+      };
     } finally {
       clearTimeout(timer);
     }

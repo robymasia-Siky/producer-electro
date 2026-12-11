@@ -26,6 +26,8 @@ export interface ElectronAPI {
   syncAbletonProject: (payload: unknown) => Promise<unknown>;
   installAbletonScript: () => Promise<unknown>;
   setAbletonPlayback: (playing: boolean) => Promise<unknown>;
+  executeAbletonChatPlan: (payload: unknown) => Promise<unknown>;
+  chatWithProducer: (payload: unknown) => Promise<unknown>;
 }
 
 const api: ElectronAPI = {
@@ -50,6 +52,8 @@ const api: ElectronAPI = {
   syncAbletonProject: (payload) => ipcRenderer.invoke('ableton:sync', payload),
   installAbletonScript: () => ipcRenderer.invoke('ableton:install-script'),
   setAbletonPlayback: (playing) => ipcRenderer.invoke('ableton:play', playing),
+  executeAbletonChatPlan: (payload) => ipcRenderer.invoke('ableton:execute-chat', payload),
+  chatWithProducer: (payload) => ipcRenderer.invoke('ollama:chat', payload),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

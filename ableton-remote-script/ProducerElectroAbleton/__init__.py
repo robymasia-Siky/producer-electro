@@ -204,6 +204,39 @@ class ProducerElectroAbleton(ControlSurface):
             loaded = self._load_from_browser(device_name)
             return {"status": "success", "result": {"device": device_name, "loaded": loaded}}
 
+        if cmd_type == "add_clip_automation":
+            tr_idx = int(params.get("track_index", 0))
+            clip_idx = int(params.get("clip_index", 0))
+            device_hint = str(params.get("device_name", "")).lower()
+            param_hint = str(params.get("parameter_name", "")).lower()
+            points = params.get("points", [])
+            track = song.tracks[tr_idx]
+            clip = track.clip_slots[clip_idx].clip
+            target_param = None
+            for dev in track.devices:
+                if device_hint and device_hint not in dev.name.lower():
+                    continue
+                for p in dev.parameters:
+                    if param_hint in p.name.lower():
+                        target_param = p
+                        break
+                if target_param is not None:
+                    break
+            if target_param is None:
+                return {"status": "error", "message": "Parameter not found: %s.%s" % (device_hint, param_hint)}
+            env = clip.automation_envelope(target_param)
+            if env is None:
+                env = clip.create_automation_envelope(target_param)
+            inserted = 0
+            for pt in points:
+                t = float(pt.get("time", 0.0))
+                dur = float(pt.get("duration", 0.25))
+                norm = max(0.0, min(1.0, float(pt.get("value", 0.5))))
+                val = target_param.min + norm * (target_param.max - target_param.min)
+                env.insert_step(t, dur, val)
+                inserted += 1
+            return {"status": "success", "result": {"parameter": target_param.name, "steps": inserted}}
+
         if cmd_type == "start_playback":
             song.start_playing()
             return {"status": "success", "result": {"playing": True}}

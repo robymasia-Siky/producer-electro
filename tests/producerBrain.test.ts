@@ -12,6 +12,7 @@ import {
   suggestSunoSettings,
 } from '../src/utils/producerBrain.ts';
 import { buildMidiPackForConfig } from '../electron/ableton/midiPatternEngine.ts';
+import { buildAutomationPoints } from '../electron/ableton/abletonBridge.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
 
@@ -272,4 +273,15 @@ test('Suno Stem-Layer Mode isolates Kick & Sub and Ableton MIDI pack builds 4 tr
   const midiPack = buildMidiPackForConfig(kickCfg);
   assert.equal(midiPack.length, 4);
   assert.ok(midiPack.every((t) => t.notes.length > 0 && t.nativeInstrument.length > 0));
+
+  const autoPts = buildAutomationPoints({
+    deviceName: 'Auto Filter',
+    parameterName: 'Frequency',
+    curve: 'ramp-up',
+    startValue: 0.1,
+    endValue: 0.9,
+    lengthBeats: 8,
+  });
+  assert.equal(autoPts.length, 16);
+  assert.ok(autoPts[0].value < autoPts[autoPts.length - 1].value);
 });

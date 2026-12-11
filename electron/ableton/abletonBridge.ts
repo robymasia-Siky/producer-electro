@@ -3,7 +3,54 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import type { MixMasteringState, ProducerConfig } from '../../src/types/producer';
-import { buildMidiPackForConfig, type AbletonMidiTrackPlan } from './midiPatternEngine';
+import {
+  buildMidiPackForConfig,
+  type AbletonMidiNote,
+  type AbletonMidiTrackPlan,
+} from './midiPatternEngine.ts';
+
+export interface AbletonAutomationSpec {
+  deviceName: string;
+  parameterName: string;
+  curve: 'ramp-up' | 'ramp-down' | 'lfo-pulse';
+  startValue?: number;
+  endValue?: number;
+  lengthBeats?: number;
+}
+
+export interface AbletonChatTrackPlan {
+  trackName: string;
+  nativeInstrument: string;
+  midiRole?: 'drums' | 'bass' | 'pad' | 'arp';
+  notes?: AbletonMidiNote[];
+  effects?: string[];
+  automations?: AbletonAutomationSpec[];
+}
+
+export function buildAutomationPoints(
+  spec: AbletonAutomationSpec
+): Array<{ time: number; duration: number; value: number }> {
+  const beats = Math.max(1, Math.min(32, spec.lengthBeats ?? 16));
+  const steps = beats * 2; // 8th-note resolution
+  const dur = beats / steps;
+  const start = Math.max(0, Math.min(1, spec.startValue ?? (spec.curve === 'ramp-down' ? 0.85 : 0.15)));
+  const end = Math.max(0, Math.min(1, spec.endValue ?? (spec.curve === 'ramp-down' ? 0.15 : 0.9)));
+
+  const pts: Array<{ time: number; duration: number; value: number }> = [];
+  for (let i = 0; i < steps; i++) {
+    const progress = steps > 1 ? i / (steps - 1) : 1;
+    let value = start + (end - start) * progress;
+    if (spec.curve === 'lfo-pulse') {
+      value = 0.5 + 0.4 * Math.sin(progress * Math.PI * 4);
+    }
+    pts.push({
+      time: Number((i * dur).toFixed(3)),
+      duration: Number(dur.toFixed(3)),
+      value: Number(Math.max(0, Math.min(1, value)).toFixed(3)),
+    });
+  }
+  return pts;
+}
 
 export interface AbletonSessionInfo {
   connected: boolean;
@@ -261,6 +308,119 @@ export async function syncProjectToAbleton(
   }
 
   return { ok: true, tracksCreated, clipsCreated, devicesLoaded };
+}
+
+export async function executeAbletonChatPlan(
+  plans: AbletonChatTrackPlan[],
+  config: ProducerConfig,
+  host = '127.0.0.1',
+  port = 9877
+): Promise<{
+  ok: boolean;
+  tracksCreated: number;
+  clipsCreated: number;
+  devicesLoaded: number;
+  automationsCreated: number;
+  error?: string;
+}> {
+  const tempoRes = await sendAbletonCommand('set_tempo', { tempo: config.bpm }, host, port);
+  if (tempoRes.status !== 'success') {
+    return {
+      ok: false,
+      tracksCreated: 0,
+      clipsCreated: 0,
+      devicesLoaded: 0,
+      automationsCreated: 0,
+      error: tempoRes.message || 'Ableton Live non raggiungibile su porta 9877',
+    };
+  }
+
+  const defaultPack = buildMidiPackForConfig(config);
+  const roleMap: Record<'drums' | 'bass' | 'pad' | 'arp', AbletonMidiTrackPlan> = {
+    drums: defaultPack[0],
+    bass: defaultPack[1],
+    pad: defaultPack[2],
+    arp: defaultPack[3],
+  };
+
+  let tracksCreated = 0;
+  let clipsCreated = 0;
+  let devicesLoaded = 0;
+  let automationsCreated = 0;
+
+  for (const plan of plans) {
+    const trRes = await sendAbletonCommand<{ index: number }>(
+      'create_midi_track',
+      { index: -1, name: plan.trackName },
+      host,
+      port
+    );
+    if (trRes.status !== 'success' || !trRes.result) continue;
+    tracksCreated++;
+    const trIdx = trRes.result.index;
+
+    if (plan.nativeInstrument) {
+      const instRes = await sendAbletonCommand<{ loaded: boolean }>(
+        'load_device_by_name',
+        { track_index: trIdx, device_name: plan.nativeInstrument },
+        host,
+        port
+      );
+      if (instRes.status === 'success' && instRes.result?.loaded) devicesLoaded++;
+    }
+
+    for (const fx of plan.effects ?? []) {
+      const fxRes = await sendAbletonCommand<{ loaded: boolean }>(
+        'load_device_by_name',
+        { track_index: trIdx, device_name: fx },
+        host,
+        port
+      );
+      if (fxRes.status === 'success' && fxRes.result?.loaded) devicesLoaded++;
+    }
+
+    const fallbackPlan = roleMap[plan.midiRole ?? 'arp'] ?? defaultPack[3];
+    const notesToUse = plan.notes && plan.notes.length > 0 ? plan.notes : fallbackPlan.notes;
+
+    const clipRes = await sendAbletonCommand(
+      'create_clip',
+      {
+        track_index: trIdx,
+        clip_index: 0,
+        length: 16,
+        name: `${plan.trackName} (${config.key})`,
+      },
+      host,
+      port
+    );
+    if (clipRes.status === 'success') {
+      const notesRes = await sendAbletonCommand(
+        'add_notes_to_clip',
+        { track_index: trIdx, clip_index: 0, notes: notesToUse },
+        host,
+        port
+      );
+      if (notesRes.status === 'success') clipsCreated++;
+
+      for (const autoSpec of plan.automations ?? []) {
+        const autoRes = await sendAbletonCommand(
+          'add_clip_automation',
+          {
+            track_index: trIdx,
+            clip_index: 0,
+            device_name: autoSpec.deviceName,
+            parameter_name: autoSpec.parameterName,
+            points: buildAutomationPoints(autoSpec),
+          },
+          host,
+          port
+        );
+        if (autoRes.status === 'success') automationsCreated++;
+      }
+    }
+  }
+
+  return { ok: true, tracksCreated, clipsCreated, devicesLoaded, automationsCreated };
 }
 
 export async function installAbletonRemoteScript(

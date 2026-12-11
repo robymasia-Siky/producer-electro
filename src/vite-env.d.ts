@@ -87,6 +87,53 @@ export interface ElectronAPI {
     error?: string;
   }>;
   setAbletonPlayback: (playing: boolean) => Promise<{ status: string }>;
+  executeAbletonChatPlan: (payload: {
+    plans: Array<{
+      trackName: string;
+      nativeInstrument: string;
+      midiRole?: 'drums' | 'bass' | 'pad' | 'arp';
+      effects?: string[];
+      automations?: Array<{
+        deviceName: string;
+        parameterName: string;
+        curve: 'ramp-up' | 'ramp-down' | 'lfo-pulse';
+        startValue?: number;
+        endValue?: number;
+        lengthBeats?: number;
+      }>;
+    }>;
+    config: ProducerConfig;
+  }) => Promise<{
+    ok: boolean;
+    tracksCreated: number;
+    clipsCreated: number;
+    devicesLoaded: number;
+    automationsCreated: number;
+    error?: string;
+  }>;
+  chatWithProducer: (payload: {
+    messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+    config: ProducerConfig;
+    abletonConnected: boolean;
+  }) => Promise<{
+    reply: string;
+    rackPatch?: Partial<ProducerConfig>;
+    generatePrompt?: boolean;
+    abletonTracks?: Array<{
+      trackName: string;
+      nativeInstrument: string;
+      midiRole?: 'drums' | 'bass' | 'pad' | 'arp';
+      effects?: string[];
+      automations?: Array<{
+        deviceName: string;
+        parameterName: string;
+        curve: 'ramp-up' | 'ramp-down' | 'lfo-pulse';
+        startValue?: number;
+        endValue?: number;
+        lengthBeats?: number;
+      }>;
+    }>;
+  }>;
 }
 
 declare global {

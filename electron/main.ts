@@ -5,11 +5,14 @@ import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
 import {
+  executeAbletonChatPlan,
   getAbletonStatus,
   installAbletonRemoteScript,
   sendAbletonCommand,
   syncProjectToAbleton,
+  type AbletonChatTrackPlan,
 } from './ableton/abletonBridge';
+import type { ProducerChatMessage } from './ollama/localLlmClient';
 import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 
 const ollamaManager = new OllamaManager();
@@ -194,4 +197,20 @@ ipcMain.handle('ableton:install-script', () =>
 );
 ipcMain.handle('ableton:play', (_event, playing: boolean) =>
   sendAbletonCommand(playing ? 'start_playback' : 'stop_playback')
+);
+ipcMain.handle(
+  'ableton:execute-chat',
+  (_event, payload: { plans: AbletonChatTrackPlan[]; config: ProducerConfig }) =>
+    executeAbletonChatPlan(payload.plans, payload.config)
+);
+ipcMain.handle(
+  'ollama:chat',
+  (
+    _event,
+    payload: {
+      messages: ProducerChatMessage[];
+      config: ProducerConfig;
+      abletonConnected: boolean;
+    }
+  ) => llmClient.chatWithProducer(payload.messages, payload.config, payload.abletonConnected)
 );
