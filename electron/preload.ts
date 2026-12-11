@@ -28,6 +28,7 @@ export interface ElectronAPI {
   setAbletonPlayback: (playing: boolean) => Promise<unknown>;
   executeAbletonChatPlan: (payload: unknown) => Promise<unknown>;
   chatWithProducer: (payload: unknown) => Promise<unknown>;
+  speakNeuralVoice: (payload: { text: string; voice?: string }) => Promise<unknown>;
 }
 
 const api: ElectronAPI = {
@@ -54,6 +55,7 @@ const api: ElectronAPI = {
   setAbletonPlayback: (playing) => ipcRenderer.invoke('ableton:play', playing),
   executeAbletonChatPlan: (payload) => ipcRenderer.invoke('ableton:execute-chat', payload),
   chatWithProducer: (payload) => ipcRenderer.invoke('ollama:chat', payload),
+  speakNeuralVoice: (payload) => ipcRenderer.invoke('tts:speak', payload),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

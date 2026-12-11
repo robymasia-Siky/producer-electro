@@ -13,6 +13,7 @@ import {
   type AbletonChatTrackPlan,
 } from './ableton/abletonBridge';
 import type { ProducerChatMessage } from './ollama/localLlmClient';
+import { synthesizeNeuralSpeech } from './tts/neuralTts';
 import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 
 const ollamaManager = new OllamaManager();
@@ -213,4 +214,9 @@ ipcMain.handle(
       abletonConnected: boolean;
     }
   ) => llmClient.chatWithProducer(payload.messages, payload.config, payload.abletonConnected)
+);
+ipcMain.handle(
+  'tts:speak',
+  (_event, payload: { text: string; voice?: string }) =>
+    synthesizeNeuralSpeech(payload.text, payload.voice)
 );

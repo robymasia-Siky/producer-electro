@@ -134,6 +134,12 @@ export interface ElectronAPI {
       }>;
     }>;
   }>;
+  speakNeuralVoice: (payload: { text: string; voice?: string }) => Promise<{
+    ok: boolean;
+    audioBase64?: string;
+    mimeType?: string;
+    error?: string;
+  }>;
 }
 
 declare global {

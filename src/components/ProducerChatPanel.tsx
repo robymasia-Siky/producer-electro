@@ -7,7 +7,10 @@ import {
   MessageSquare,
   Send,
   Sparkles,
+  Square,
   User,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react';
 import type { ProducerConfig } from '../types/producer.ts';
@@ -49,6 +52,15 @@ const QUICK_PROMPTS = [
   'Consigliami come mixare Kick e Sub per suonare pulito in club',
 ];
 
+const NEURAL_VOICES = [
+  { id: 'it-IT-GiuseppeNeural', label: 'Giuseppe (IT · Naturale)' },
+  { id: 'it-IT-IsabellaNeural', label: 'Isabella (IT · Naturale)' },
+  { id: 'it-IT-DiegoNeural', label: 'Diego (IT · Naturale)' },
+  { id: 'it-IT-ElsaNeural', label: 'Elsa (IT · Naturale)' },
+  { id: 'en-US-AndrewNeural', label: 'Andrew (EN · Natural)' },
+  { id: 'en-US-AvaNeural', label: 'Ava (EN · Natural)' },
+];
+
 export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
   config,
   onApplyRackPatch,
@@ -66,13 +78,44 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
   const [sending, setSending] = useState(false);
   const [abletonConnected, setAbletonConnected] = useState(false);
   const [autoRunAbleton, setAutoRunAbleton] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [neuralVoice, setNeuralVoice] = useState('it-IT-GiuseppeNeural');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const stopSpeaking = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setIsSpeaking(false);
+  };
+
+  const speakNeural = async (text: string, force = false) => {
+    if ((!voiceEnabled && !force) || !window.electronAPI?.speakNeuralVoice) return;
+    stopSpeaking();
+    try {
+      const res = await window.electronAPI.speakNeuralVoice({ text, voice: neuralVoice });
+      if (!res.ok || !res.audioBase64) return;
+      const audio = new Audio(`data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}`);
+      audioRef.current = audio;
+      audio.onplay = () => setIsSpeaking(true);
+      audio.onended = () => setIsSpeaking(false);
+      audio.onerror = () => setIsSpeaking(false);
+      await audio.play().catch(() => setIsSpeaking(false));
+    } catch {
+      setIsSpeaking(false);
+    }
+  };
 
   useEffect(() => {
     window.electronAPI
       ?.getAbletonStatus?.()
       .then((s) => setAbletonConnected(Boolean(s?.connected)))
       .catch(() => setAbletonConnected(false));
+    return () => stopSpeaking();
   }, []);
 
   useEffect(() => {
@@ -153,6 +196,7 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
         abletonPlans: res.abletonTracks,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+      void speakNeural(res.reply);
 
       if (res.abletonTracks && res.abletonTracks.length > 0 && autoRunAbleton && abletonConnected) {
         await runAbletonPlans(assistantId, res.abletonTracks, updatedConfig);
@@ -180,15 +224,56 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
           </div>
         </div>
 
-        <label className="flex items-center gap-1.5 text-[10px] font-mono text-slate-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={autoRunAbleton}
-            onChange={(e) => setAutoRunAbleton(e.target.checked)}
-            className="accent-emerald-400"
-          />
-          Auto-Ableton
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {isSpeaking && (
+            <button
+              type="button"
+              onClick={stopSpeaking}
+              className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 border border-rose-400/40 px-2 py-1 text-[10px] font-mono text-rose-200 cursor-pointer"
+            >
+              <Square className="h-2.5 w-2.5" />
+              Stop
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (voiceEnabled) stopSpeaking();
+              setVoiceEnabled((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-mono transition-colors cursor-pointer ${
+              voiceEnabled
+                ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                : 'bg-[#0D1017] border-[#1E2433] text-slate-400'
+            }`}
+            title="Voce Neurale HD (richiede connessione internet)"
+          >
+            {voiceEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+            <span>{voiceEnabled ? 'Voce HD' : 'Muto'}</span>
+          </button>
+          {voiceEnabled && (
+            <select
+              value={neuralVoice}
+              onChange={(e) => setNeuralVoice(e.target.value)}
+              className="rounded-lg bg-[#0D1017] border border-[#1E2433] px-2 py-1 text-[10px] font-mono text-slate-200 focus:outline-none focus:border-cyan-400/50"
+            >
+              {NEURAL_VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="flex items-center gap-1.5 text-[10px] font-mono text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoRunAbleton}
+              onChange={(e) => setAutoRunAbleton(e.target.checked)}
+              className="accent-emerald-400"
+            />
+            Auto-Ableton
+          </label>
+        </div>
       </div>
 
       {/* Quick Chips */}
@@ -226,7 +311,19 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
                   : 'bg-[#10141E] border border-[#1E2433] text-slate-200'
               }`}
             >
-              <p className="whitespace-pre-wrap">{m.content}</p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="whitespace-pre-wrap flex-1">{m.content}</p>
+                {m.role === 'assistant' && (
+                  <button
+                    type="button"
+                    onClick={() => void speakNeural(m.content, true)}
+                    title="Ascolta con Voce Neurale HD"
+                    className="shrink-0 rounded-md p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/5 cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
               {m.actions && m.actions.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
