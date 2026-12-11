@@ -21,6 +21,7 @@ export interface ElectronAPI {
   generateLyricSparks: (config: unknown) => Promise<unknown>;
   suggestInstruments: (config: unknown) => Promise<unknown>;
   translateSonicDna: (payload: { query: string; config: unknown }) => Promise<unknown>;
+  openSunoBridge: (payload: unknown) => Promise<{ opened: boolean; url: string }>;
 }
 
 const api: ElectronAPI = {
@@ -40,6 +41,7 @@ const api: ElectronAPI = {
   generateLyricSparks: (config) => ipcRenderer.invoke('ollama:lyric-sparks', config),
   suggestInstruments: (config) => ipcRenderer.invoke('ollama:suggest-instruments', config),
   translateSonicDna: (payload) => ipcRenderer.invoke('ollama:sonic-dna', payload),
+  openSunoBridge: (payload) => ipcRenderer.invoke('suno:open-bridge', payload),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

@@ -51,6 +51,14 @@ export interface ElectronAPI {
     query: string;
     config: ProducerConfig;
   }) => Promise<ProducerDnaSignature>;
+  openSunoBridge: (payload: {
+    trackTitle: string;
+    stylePrompt: string;
+    arrangementAndLyrics: string;
+    excludePrompt: string;
+    isInstrumental: boolean;
+    sunoSettings: NonNullable<ProducerConfig['sunoSettings']>;
+  }) => Promise<{ opened: boolean; url: string }>;
 }
 
 declare global {

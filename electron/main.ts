@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
+import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
 import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 
 const ollamaManager = new OllamaManager();
@@ -160,4 +161,7 @@ ipcMain.handle(
   'ollama:sonic-dna',
   (_event, payload: { query: string; config: ProducerConfig }) =>
     llmClient.translateSonicDna(payload.query, payload.config)
+);
+ipcMain.handle('suno:open-bridge', (_event, payload: SunoBridgePayload) =>
+  openSunoBridge(payload, mainWindow)
 );

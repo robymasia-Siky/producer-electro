@@ -12,6 +12,7 @@ import {
   Database,
   Disc3,
   Download,
+  ExternalLink,
   FastForward,
   GitCompare,
   Image,
@@ -89,6 +90,29 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   const [epPack, setEpPack] = useState<EpReleasePack | null>(null);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
+  const [sendingSuno, setSendingSuno] = useState(false);
+
+  const handleSendToSuno = async () => {
+    if (!result) return;
+    setSendingSuno(true);
+    try {
+      if (window.electronAPI?.openSunoBridge) {
+        await window.electronAPI.openSunoBridge({
+          trackTitle: result.trackTitle || config.subGenre,
+          stylePrompt: result.stylePrompt,
+          arrangementAndLyrics: result.arrangementAndLyrics,
+          excludePrompt: result.excludePrompt,
+          isInstrumental: config.vocalMode === 'instrumental',
+          sunoSettings: getSunoSettings(config),
+        });
+      } else {
+        await navigator.clipboard.writeText(result.stylePrompt).catch(() => {});
+        window.open('https://suno.com/create', '_blank', 'noopener,noreferrer');
+      }
+    } finally {
+      setSendingSuno(false);
+    }
+  };
 
   const handleCopy = async (text: string, field: CopyTarget) => {
     if (!text) return;
@@ -344,13 +368,23 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             const dur = formatDurationMmSs(getEffectiveDurationSec(config));
             return (
               <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-3 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
                     Suno UI Settings (da impostare su Suno)
                   </span>
-                  <span className="font-mono text-[10px] text-slate-500">
-                    v6 Controls
-                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSendToSuno}
+                    disabled={sendingSuno}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 px-2.5 py-1 font-mono text-[10px] font-bold text-cyan-200 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {sendingSuno ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <ExternalLink className="h-3 w-3" />
+                    )}
+                    <span>Invia a Suno</span>
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
                   <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">
