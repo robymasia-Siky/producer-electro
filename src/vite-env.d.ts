@@ -39,7 +39,7 @@ export interface ElectronAPI {
   generateSparks: (
     payload:
       | ProducerConfig
-      | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+      | { config: ProducerConfig; goldExamples?: LearnedExample[]; avoidConcepts?: string[] }
   ) => Promise<ConceptSparkOption[]>;
   generateLyricSparks: (
     payload:

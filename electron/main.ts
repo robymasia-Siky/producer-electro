@@ -131,10 +131,16 @@ ipcMain.handle(
   'ollama:sparks',
   (
     _event,
-    payload: ProducerConfig | { config: ProducerConfig; goldExamples?: LearnedExample[] }
+    payload:
+      | ProducerConfig
+      | { config: ProducerConfig; goldExamples?: LearnedExample[]; avoidConcepts?: string[] }
   ) =>
     'config' in payload
-      ? llmClient.generateConceptSparks(payload.config, payload.goldExamples ?? [])
+      ? llmClient.generateConceptSparks(
+          payload.config,
+          payload.goldExamples ?? [],
+          payload.avoidConcepts ?? []
+        )
       : llmClient.generateConceptSparks(payload)
 );
 ipcMain.handle(

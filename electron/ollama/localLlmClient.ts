@@ -180,97 +180,45 @@ export class LocalLlmClient {
 
   async generateConceptSparks(
     config: ProducerConfig,
-    goldExamples: LearnedExample[] = []
+    _goldExamples: LearnedExample[] = [],
+    avoidConcepts: string[] = []
   ): Promise<ConceptSparkOption[]> {
-    const fallbackByGenre: Record<string, ConceptSparkOption[]> = {
-      House: [
-        {
-          title: 'Sunset Terrace Groove',
-          concept: `Warm ${config.subGenre} rooftop session at dusk, analog Rhodes chords floating over a velvety subline and swung 909 hats.`,
-          vibeTag: 'Warm & Groovy',
-        },
-        {
-          title: '3AM Underground Loft',
-          concept: `Intimate late-night ${config.subGenre} club cut, soulful vocal fragments echoing through tape delay and tight pocket percussion.`,
-          vibeTag: 'Deep & Hypnotic',
-        },
-        {
-          title: 'Coastal Analog Mirage',
-          concept: `Organic ${config.subGenre} sunset journey, hand percussion weaving around warm Juno filter sweeps and deep sub pressure.`,
-          vibeTag: 'Organic & Emotional',
-        },
-      ],
-      Techno: [
-        {
-          title: 'Berlin 4AM Monolith',
-          concept: `Cavernous ${config.subGenre} concrete warehouse at 4AM, relentless sub-rumble and strobing modular arpeggios cutting through fog.`,
-          vibeTag: 'Dark & Driving',
-        },
-        {
-          title: 'High-Voltage Rain',
-          concept: `Rain-slicked futuristic megalopolis ${config.subGenre}, cold metallic clangs, acid 303 resonance and razor-sharp percussion.`,
-          vibeTag: 'Industrial & Acidic',
-        },
-        {
-          title: 'Subterranean Ritual',
-          concept: `Hypnotic ${config.subGenre} analog pulse slowly evolving with tension-building noise sweeps and cavernous hall reverb.`,
-          vibeTag: 'Hypnotic & Deep',
-        },
-      ],
-      Dub: [
-        {
-          title: 'Kingston Sound System',
-          concept: `1970s ${config.subGenre} analog console session, heavy sub-bass drenched in spring tank reverb and Space Echo feedback.`,
-          vibeTag: 'Roots & Analog',
-        },
-        {
-          title: 'Orbital Tape Echo',
-          concept: `Late-night cosmic ${config.subGenre} transmission, muted horn stabs and melodica phrases dissolving into endless delay.`,
-          vibeTag: 'Spacey & Trippy',
-        },
-        {
-          title: 'London Dubplate Pressure',
-          concept: `Misty warehouse ${config.subGenre} dubplate cut, seismic sub weight with crisp rimshots and psychedelic delay oscillations.`,
-          vibeTag: 'Heavyweight Sub',
-        },
-      ],
-      Trance: [
-        {
-          title: 'Laser Horizon Climax',
-          concept: `Mainstage festival ${config.subGenre} under laser-lit night sky, soaring supersaw anthem rising from an ethereal breakdown.`,
-          vibeTag: 'Euphoric & Epic',
-        },
-        {
-          title: 'Bioluminescent Forest',
-          concept: `Midnight ${config.subGenre} ritual, rolling 16th bassline locked with squelchy FM leads and hypnotic cosmic sweeps.`,
-          vibeTag: 'Psychedelic & Fast',
-        },
-        {
-          title: 'Celestial Arpeggio',
-          concept: `High-altitude ${config.subGenre} journey, crystalline arpeggios cascading over emotional minor chord progressions.`,
-          vibeTag: 'Uplifting & Atmospheric',
-        },
-      ],
-      Fusion: [
-        {
-          title: 'Cross-Pollinated Club',
-          concept: `Hybrid ${config.subGenre} merging warm swung dub chords with relentless driving techno percussion.`,
-          vibeTag: 'Hybrid & Experimental',
-        },
-        {
-          title: 'Afro-Futurist Ritual',
-          concept: `Warehouse ${config.subGenre} blending polyrhythmic hand drums with dark melodic modular synth leads.`,
-          vibeTag: 'Tribal & Futuristic',
-        },
-        {
-          title: 'Acid Horizon',
-          concept: `303 acid squelch colliding with euphoric breakdowns over a broken-beat ${config.subGenre} foundation.`,
-          vibeTag: 'Acidic & Energetic',
-        },
-      ],
-    };
+    const venues = [
+      'subterranean concrete bunker at 4AM',
+      'rain-soaked Tokyo rooftop overlooking neon highways',
+      'open-air Mediterranean cliffside at golden hour',
+      '1970s Kingston analog dub console room',
+      'fog-drenched industrial turbine hall with strobes',
+      'desert canyon ritual under starlight',
+      'late-night London basement sound system session',
+      'minimalist monochrome gallery after midnight',
+      'orbital deep-space radio transmission',
+      'bioluminescent forest clearing at midnight',
+      'vintage Detroit loft packed with modular racks',
+      'sunrise beach terrace with warm ocean breeze',
+    ];
+    const textures = [
+      'analog tape saturation and sweeping resonant filters',
+      'hypnotic modular arpeggios and crisp swung percussion',
+      'cavernous spring reverb splashes and deep sub pressure',
+      'detuned supersaw swells and emotional minor chord progressions',
+      'raw 909 drum machine punch and squelchy 303 acid lines',
+      'organic hand percussion layered with warm Rhodes chords',
+    ];
+    const pick = <T>(arr: T[], offset: number) =>
+      arr[(Math.floor(Math.random() * arr.length) + offset) % arr.length];
 
-    const fallback = fallbackByGenre[config.mainGenre] ?? fallbackByGenre.Techno;
+    const fallback: ConceptSparkOption[] = [0, 1, 2].map((idx) => {
+      const v = pick(venues, idx * 3);
+      const t = pick(textures, idx * 2);
+      const mood = config.moods[idx % Math.max(1, config.moods.length)] || config.energy;
+      return {
+        title: `${mood} ${config.mainGenre} #${Math.floor(Math.random() * 90 + 10)}`,
+        concept: `${config.subGenre} (${config.bpm} BPM) set in a ${v}, driven by ${t}.`,
+        vibeTag: `${mood} · ${config.energy}`,
+      };
+    });
+
     if (config.generationMode === 'instant') {
       return fallback;
     }
@@ -287,6 +235,11 @@ export class LocalLlmClient {
     const timer = setTimeout(() => controller.abort(), 35_000);
 
     try {
+      const creativeSeed = Math.floor(Math.random() * 1_000_000);
+      const lensA = pick(venues, 0);
+      const lensB = pick(venues, 4);
+      const lensC = pick(venues, 7);
+
       const res = await this.fetchImpl(`${this.endpoint}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -297,36 +250,40 @@ export class LocalLlmClient {
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
           options: {
-            temperature: 0.95,
-            top_p: 0.92,
-            repeat_penalty: 1.2,
-            seed: Math.floor(Math.random() * 1_000_000),
-            num_predict: 700,
+            temperature: 0.98,
+            top_p: 0.94,
+            repeat_penalty: 1.25,
+            seed: creativeSeed,
+            num_predict: 750,
           },
           messages: [
             {
               role: 'system',
               content:
-                'You are an elite electronic & reggae/dub producer. Output ONLY valid JSON: {"sparks":[{"title":"2-4 words","concept":"vivid 1-sentence sonic/venue/mood concept","vibeTag":"2 words"}]}. Return exactly 3 RADICALLY DIFFERENT creative angles strictly following ALL user selections (genre, blend, BPM, key, groove, energy, moods, instruments, vocalMode): 1) Dark/Underground Club, 2) Emotional/Atmospheric/Story, 3) Experimental/Peak-Time/Hybrid. Never repeat generic clichés.',
+                'You are an elite electronic & reggae/dub producer. Output ONLY valid JSON: {"sparks":[{"title":"2-4 evocative words","concept":"1 vivid original sentence describing atmosphere, sonic narrative, and instrumentation","vibeTag":"2 words"}]}. CRITICAL: Invent 3 BRAND-NEW, completely different concepts using the 3 suggested creativeLenses and userSelections. NEVER copy, reuse, or paraphrase anything from "avoidRepeating".',
             },
             {
               role: 'user',
               content: JSON.stringify({
-                genre: config.subGenre,
-                mainGenre: config.mainGenre,
-                blend: config.blend.enabled
-                  ? `${config.blend.secondarySubGenre} (${100 - config.blend.ratio}%)`
-                  : null,
-                bpm: config.bpm,
-                key: config.key,
-                groove: config.groove,
-                energy: config.energy,
-                trackLength: config.trackLength,
-                moods: config.moods,
-                instruments: config.selectedInstruments.map((i) => `${i.name} (${i.role})`),
-                instrumentalFx: config.instrumentFx,
-                vocalMode: config.vocalMode,
-                existingConceptToVaryFrom: config.concept || null,
+                creativeSeed,
+                creativeLenses: [lensA, lensB, lensC],
+                userSelections: {
+                  genre: config.subGenre,
+                  mainGenre: config.mainGenre,
+                  blend: config.blend.enabled
+                    ? `${config.blend.secondarySubGenre} (${100 - config.blend.ratio}%)`
+                    : null,
+                  bpm: config.bpm,
+                  key: config.key,
+                  groove: config.groove,
+                  energy: config.energy,
+                  trackLength: config.trackLength,
+                  moods: config.moods,
+                  instruments: config.selectedInstruments.map((i) => `${i.name} (${i.role})`),
+                  instrumentalFx: config.instrumentFx,
+                  vocalMode: config.vocalMode,
+                },
+                avoidRepeating: avoidConcepts.slice(-9),
               }),
             },
           ],

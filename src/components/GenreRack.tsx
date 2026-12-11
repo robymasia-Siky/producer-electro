@@ -229,6 +229,7 @@ export const GenreRack: React.FC<GenreRackProps> = ({
   const tapTimestampsRef = useRef<number[]>([]);
   const [sparkChoices, setSparkChoices] = useState<ConceptSparkOption[]>([]);
   const [loadingSparks, setLoadingSparks] = useState(false);
+  const sparkHistoryRef = useRef<string[]>([]);
   const [dnaQuery, setDnaQuery] = useState('');
   const [dnaLoading, setDnaLoading] = useState(false);
   const [dnaAppliedLabel, setDnaAppliedLabel] = useState<string | null>(null);
@@ -310,9 +311,15 @@ export const GenreRack: React.FC<GenreRackProps> = ({
         const sparks = await window.electronAPI.generateSparks({
           config,
           goldExamples,
+          avoidConcepts: sparkHistoryRef.current,
         });
         if (sparks && sparks.length > 0) {
-          setSparkChoices(sparks.slice(0, 3));
+          const next = sparks.slice(0, 3);
+          sparkHistoryRef.current = [
+            ...sparkHistoryRef.current,
+            ...next.map((s) => s.title),
+          ].slice(-12);
+          setSparkChoices(next);
           return;
         }
       }
