@@ -691,7 +691,8 @@ CRITICAL RULES:
 5. If vocalMode is "hooks" or "full-lyrics", write short, hypnotic, club-authentic phrases in ${config.primaryLanguage}${
     config.secondaryLanguage !== 'None' ? ` mixed with ${config.secondaryLanguage}` : ''
   } inside [Vocal Hook] / [Chant] / [Breakdown] metatags.
-6. Output ONLY valid JSON matching this exact schema:
+6. ANTI-CLONING RULE: If "styleStructureReference" is provided, use it ONLY to learn formatting density and metatag style. NEVER copy its title, concept, or lyrics. Every trackTitle, arrangement, and lyric MUST be 100% original and strictly follow the user's current concept, moods, instruments, vocal settings, and active Mix & Mastering modules.
+7. Output ONLY valid JSON matching this exact schema:
 {
   "trackTitle": "string (evocative 2-4 word electronic track title)",
   "stylePrompt": "string",
@@ -756,12 +757,13 @@ export function buildOllamaUserPrompt(
         kickBassRelation: primarySpec.kickBassRelation,
         soundDesignDNA: primarySpec.soundDesignDNA,
       },
-      referenceGoldExamples: goldExamples.map((ex) => ({
-        subGenre: ex.subGenre,
-        platform: ex.targetPlatform,
-        stylePrompt: ex.stylePrompt,
-        arrangementSample: ex.arrangementAndLyrics.slice(0, 320),
-      })),
+      styleStructureReference:
+        goldExamples.length > 0
+          ? {
+              note: 'Learn formatting & density ONLY — invent 100% original title, lyrics, and phrasing for current selections',
+              sampleStyle: goldExamples[0].stylePrompt,
+            }
+          : null,
     },
     null,
     2

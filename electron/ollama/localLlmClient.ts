@@ -100,7 +100,10 @@ export class LocalLlmClient {
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
           options: {
-            temperature: 0.65,
+            temperature: 0.82,
+            top_p: 0.92,
+            repeat_penalty: 1.18,
+            seed: Math.floor(Math.random() * 1_000_000),
             num_predict: 1400,
           },
           messages: [
@@ -293,23 +296,37 @@ export class LocalLlmClient {
           stream: false,
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
-          options: { temperature: 0.85, num_predict: 600 },
+          options: {
+            temperature: 0.95,
+            top_p: 0.92,
+            repeat_penalty: 1.2,
+            seed: Math.floor(Math.random() * 1_000_000),
+            num_predict: 700,
+          },
           messages: [
             {
               role: 'system',
               content:
-                'You are an elite electronic music producer. Output ONLY valid JSON: {"sparks":[{"title":"2-4 words","concept":"vivid 1-sentence sonic/venue/mood concept","vibeTag":"2 words"}]}. Return exactly 3 distinct, creative options.',
+                'You are an elite electronic & reggae/dub producer. Output ONLY valid JSON: {"sparks":[{"title":"2-4 words","concept":"vivid 1-sentence sonic/venue/mood concept","vibeTag":"2 words"}]}. Return exactly 3 RADICALLY DIFFERENT creative angles strictly following ALL user selections (genre, blend, BPM, key, groove, energy, moods, instruments, vocalMode): 1) Dark/Underground Club, 2) Emotional/Atmospheric/Story, 3) Experimental/Peak-Time/Hybrid. Never repeat generic clichés.',
             },
             {
               role: 'user',
               content: JSON.stringify({
                 genre: config.subGenre,
                 mainGenre: config.mainGenre,
+                blend: config.blend.enabled
+                  ? `${config.blend.secondarySubGenre} (${100 - config.blend.ratio}%)`
+                  : null,
                 bpm: config.bpm,
                 key: config.key,
+                groove: config.groove,
                 energy: config.energy,
+                trackLength: config.trackLength,
                 moods: config.moods,
-                learnedGoldStyleHints: goldExamples.slice(0, 2).map((g) => g.stylePrompt),
+                instruments: config.selectedInstruments.map((i) => `${i.name} (${i.role})`),
+                instrumentalFx: config.instrumentFx,
+                vocalMode: config.vocalMode,
+                existingConceptToVaryFrom: config.concept || null,
               }),
             },
           ],
@@ -419,22 +436,32 @@ export class LocalLlmClient {
           stream: false,
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
-          options: { temperature: 0.85, num_predict: 900 },
+          options: {
+            temperature: 0.95,
+            top_p: 0.92,
+            repeat_penalty: 1.2,
+            seed: Math.floor(Math.random() * 1_000_000),
+            num_predict: 1000,
+          },
           messages: [
             {
               role: 'system',
               content:
-                'You are an elite electronic & reggae/dub songwriter for Suno v6 and Udio. Output ONLY valid JSON: {"options":[{"title":"2-4 words","styleTag":"2-3 words","lyrics":"multi-line club lyrics/hooks with [Verse], [Pre-Drop], [Vocal Hook], [Breakdown] metatags"}]}. Return exactly 3 distinct options.',
+                'You are an elite electronic & reggae/dub songwriter for Suno v6 and Udio. Output ONLY valid JSON: {"options":[{"title":"2-4 words","styleTag":"2-3 words","lyrics":"multi-line club lyrics/hooks with [Verse], [Pre-Drop], [Vocal Hook], [Breakdown] metatags"}]}. Return exactly 3 COMPLETELY DIFFERENT lyric options strictly tailored to ALL user selections (genre, blend, BPM, key, groove, moods, concept, vocalStyle, choir, primaryLanguage + secondaryLanguage, vocalChops, vocalFx, instruments): 1) Minimal Hypnotic Hook/Mantra, 2) Emotional/Atmospheric Breakdown + Drop, 3) Peak-Time Rhythmic Chant. NEVER repeat the same lines across options.',
             },
             {
               role: 'user',
               content: JSON.stringify({
                 genre: config.subGenre,
                 mainGenre: config.mainGenre,
-                blend: config.blend.enabled ? config.blend.secondarySubGenre : null,
+                blend: config.blend.enabled
+                  ? `${config.blend.secondarySubGenre} (${100 - config.blend.ratio}%)`
+                  : null,
                 bpm: config.bpm,
                 key: config.key,
+                groove: config.groove,
                 energy: config.energy,
+                trackLength: config.trackLength,
                 moods: config.moods,
                 concept: config.concept,
                 vocalMode: config.vocalMode,
@@ -444,10 +471,8 @@ export class LocalLlmClient {
                 secondaryLanguage: config.secondaryLanguage,
                 vocalChops: config.vocalChops,
                 vocalFx: config.vocalFx,
-                instruments: config.selectedInstruments.map((i) => i.name),
-                learnedGoldLyricHints: goldExamples
-                  .slice(0, 2)
-                  .map((g) => g.arrangementAndLyrics.slice(0, 240)),
+                instrumentalFx: config.instrumentFx,
+                instruments: config.selectedInstruments.map((i) => `${i.name} (${i.role})`),
               }),
             },
           ],
