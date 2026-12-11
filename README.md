@@ -10,7 +10,7 @@
 [![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-100%25_Local-000000?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
-[![Tests](https://img.shields.io/badge/Tests-29%2F29_Passing-10B981?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-30%2F30_Passing-10B981?style=for-the-badge)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 *Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts for **Suno v6** and **Udio**.*
@@ -40,7 +40,8 @@
 | **15-Module Mix &amp; Mastering Console + Live Clash Advisor** | Toggleable Active/Bypass processors (*Sidechain, Sub Mono, Kick, Bass Texture, Stereo Width, Mid/Side, Reverb, Delay, Bus Compression, Transient Shaper, Saturation, LUFS Target, True Peak dBTP, Spectral Tilt, Era*) with real-time **Frequency Clash Advisor**. |
 | **Web Audio Groove &amp; Camelot Scale Preview** | Built-in Web Audio API synthesizer (zero external audio files) to audition **BPM + Groove Feel** and **Key/Scale** (with **Camelot Wheel** codes &amp; harmonic neighbors) live by ear. |
 | **Suno v6 &amp; Udio Dual Target + EP Release Pack** | Target switch with Suno char budget (`200/500/1000`), **Top-5 High-Weight Token** indicator, **Suno Extend Continuity** (`Drop 2` / `DJ Outro`), **Cover Art Prompt**, and 1-click **3-Version EP Pack** (*Original Club Mix*, *Dub/Instrumental*, *Radio Edit*). |
-| **Vocals, Choirs, Bilingual Mix &amp; AI Sparks** | `Instrumental`, `Vocal Hooks`, and `Full Lyrics` modes; **Choirs**, **Bilingual Language Mix**, **Vocal Chops**, **14 Vocal FX**, **16 Instrumental FX**, plus **3-choice AI Idea Spark** and **3-choice AI Lyrics Spark**. |
+| **Suno v6 Engine Controls &amp; Studio Bridge** | Dedicated **Vocal Gender**, **Duration** (`Auto` / `1:00–8:00`), **Max Mode**, **Weirdness**, **Style Influence**, **Variety**, and **Personalize** controls with **Auto-Tune da Genere**, plus 1-click **Invia a Suno** opening an integrated Electron window (`suno.com/create`) with React-safe field autofill. |
+| **Vocals, Choirs, Bilingual Mix &amp; AI Sparks** | `Instrumental`, `Vocal Hooks`, and `Full Lyrics` modes; **Choirs**, **Bilingual Language Mix**, **Vocal Chops**, **14 Vocal FX**, **16 Instrumental FX**, plus **100% Generative Idea Spark (3 AI)** with rotating creative lenses &amp; anti-repeat memory, and **3-choice AI Lyrics Spark**. |
 | **Self-Learning Memory &amp; QLoRA Export** | **👍 / 👎 Feedback** builds a local **Gold Examples** RAG memory used by `producer-ai` / `producer-pro` (1-click Modelfile builder) and exports **ChatML `.jsonl`** datasets ready for Unsloth QLoRA fine-tuning. |
 
 ---
@@ -54,6 +55,7 @@ flowchart LR
   Main --> Ollama["Local Ollama Engine\n(producer-ai / producer-pro)"]
   Main --> Brain["Deterministic Producer Brain\n& Quality / Clash Analyzer"]
   Brain --> Output["Suno v6 / Udio Prompt\n+ EP Pack + Cover Art + QLoRA JSONL"]
+  Output -->|1-Click Autofill| SunoBridge["Integrated Suno Studio Bridge\n(suno.com/create)"]
   Ollama --> Brain
 ```
 
@@ -73,7 +75,7 @@ npm run dev
 ```
 
 ### Windows One-Click Test & Portable Launch
-Double-click **`TEST_FUNZIONALITA.bat`** to run all 29 tests, TypeScript checks, production build, and launch the portable desktop app without installing.
+Double-click **`TEST_FUNZIONALITA.bat`** to run all 30 tests, TypeScript checks, production build, and launch the portable desktop app without installing.
 
 ### Create the Dedicated `producer-ai` Ollama Model
 ```bash
