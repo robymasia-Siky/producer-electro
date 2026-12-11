@@ -2,7 +2,10 @@ import type { ProducerConfig } from '../types/producer.ts';
 
 export interface EngineeringPreset {
   id: string;
-  source: 'huggingface:aim-qmul/diffvox' | 'studio-mastering';
+  source:
+    | 'huggingface:aim-qmul/diffvox'
+    | 'huggingface:WithinUsAI/autotune_efx2'
+    | 'studio-mastering';
   title: string;
   tags: string[];
   summary: string;
@@ -132,6 +135,32 @@ export const SOUND_ENGINEER_PRESETS: EngineeringPreset[] = [
       {
         device: 'Limiter',
         settings: 'Ceiling -0.3 dBTP (Club -7 LUFS) or -1.0 dBTP (Streaming -11 LUFS)',
+      },
+    ],
+  },
+  {
+    id: 'autotune-vocal-formant-double',
+    source: 'huggingface:WithinUsAI/autotune_efx2',
+    title: 'Vocal House / Trance Pitch, Formant & Double-Track Layer',
+    tags: ['vocal', 'house', 'trance', 'autotune', 'formant', 'double', 'chorus', 'automation'],
+    summary:
+      'Extracted from WithinUsAI/autotune_efx2_god_producer_dataset: transparent pitch tuning before compression, chorus formant lift automation, and 60/40 wet-dry vocal doubling.',
+    abletonChain: [
+      {
+        device: 'EQ Eight',
+        settings: 'Pre-tuning HPF 110Hz to remove rumble before pitch detection',
+      },
+      {
+        device: 'Auto Filter',
+        settings: 'Pre-compressor placement; automate Formant/Filter +2 in chorus for vocal lift',
+      },
+      {
+        device: 'Compressor',
+        settings: 'Placed AFTER pitch/tuning (Retune 8-12ms, Humanize 20-30%) to avoid pumping artifacts',
+      },
+      {
+        device: 'Echo',
+        settings: 'Double-tracking layer: duplicate vocal hard-tuned vs natural blended 60/40',
       },
     ],
   },
