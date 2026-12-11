@@ -7,7 +7,10 @@ import {
   MessageSquare,
   Send,
   Sparkles,
+  Square,
   User,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
@@ -71,10 +74,71 @@ export const ProducerChatDrawer: React.FC<ProducerChatDrawerProps> = ({
   const [sending, setSending] = useState(false);
   const [abletonConnected, setAbletonConnected] = useState(false);
   const [autoRunAbleton, setAutoRunAbleton] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [selectedVoiceUri, setSelectedVoiceUri] = useState<string>('');
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
+  const stopSpeaking = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const speakText = (rawText: string, force = false) => {
+    if ((!voiceEnabled && !force) || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    const clean = rawText
+      .replace(/[`*_#]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return;
+
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    const chosen = voices.find((v) => v.voiceURI === selectedVoiceUri) ?? voices[0];
+    if (chosen) {
+      utter.voice = chosen;
+      utter.lang = chosen.lang;
+    } else {
+      utter.lang = 'it-IT';
+    }
+    utter.rate = 1.04;
+    utter.pitch = 1.0;
+    utter.onstart = () => setIsSpeaking(true);
+    utter.onend = () => setIsSpeaking(false);
+    utter.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utter);
+  };
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      const all = window.speechSynthesis.getVoices();
+      if (all.length === 0) return;
+      const sorted = [...all].sort((a, b) => {
+        const aIt = a.lang.toLowerCase().startsWith('it') ? 0 : 1;
+        const bIt = b.lang.toLowerCase().startsWith('it') ? 0 : 1;
+        return aIt - bIt;
+      });
+      setVoices(sorted);
+      setSelectedVoiceUri((prev) => prev || sorted[0].voiceURI);
+    };
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      stopSpeaking();
+      return;
+    }
     window.electronAPI
       ?.getAbletonStatus?.()
       .then((s) => setAbletonConnected(Boolean(s?.connected)))
@@ -161,6 +225,7 @@ export const ProducerChatDrawer: React.FC<ProducerChatDrawerProps> = ({
         abletonPlans: res.abletonTracks,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+      speakText(res.reply);
 
       if (res.abletonTracks && res.abletonTracks.length > 0 && autoRunAbleton && abletonConnected) {
         await runAbletonPlans(assistantId, res.abletonTracks, updatedConfig);
@@ -190,6 +255,33 @@ export const ProducerChatDrawer: React.FC<ProducerChatDrawerProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {isSpeaking && (
+              <button
+                type="button"
+                onClick={stopSpeaking}
+                title="Ferma voce"
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 border border-rose-400/40 px-2 py-1 text-[10px] font-mono text-rose-200 cursor-pointer"
+              >
+                <Square className="h-2.5 w-2.5" />
+                Stop
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (voiceEnabled) stopSpeaking();
+                setVoiceEnabled((v) => !v);
+              }}
+              title={voiceEnabled ? 'Disattiva Voce AI' : 'Attiva Voce AI'}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-mono transition-colors cursor-pointer ${
+                voiceEnabled
+                  ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+                  : 'bg-[#0D1017] border-[#1E2433] text-slate-400'
+              }`}
+            >
+              {voiceEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+              <span>{voiceEnabled ? 'Voce ON' : 'Voce OFF'}</span>
+            </button>
             <label className="flex items-center gap-1.5 text-[10px] font-mono text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
@@ -208,6 +300,24 @@ export const ProducerChatDrawer: React.FC<ProducerChatDrawerProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Voice Selector Bar (when voice enabled & voices loaded) */}
+        {voiceEnabled && voices.length > 0 && (
+          <div className="border-b border-[#1E2433] px-4 py-1.5 bg-[#08090C]/80 flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-slate-400">Voce Studio:</span>
+            <select
+              value={selectedVoiceUri}
+              onChange={(e) => setSelectedVoiceUri(e.target.value)}
+              className="max-w-[260px] rounded-md bg-[#0D1017] border border-[#1E2433] px-2 py-1 text-[10px] font-mono text-slate-200 focus:outline-none focus:border-cyan-400/50"
+            >
+              {voices.slice(0, 20).map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Quick Chips */}
         <div className="border-b border-[#1E2433] px-4 py-2.5 flex gap-1.5 overflow-x-auto bg-[#08090C]/60">
@@ -244,7 +354,19 @@ export const ProducerChatDrawer: React.FC<ProducerChatDrawerProps> = ({
                     : 'bg-[#10141E] border border-[#1E2433] text-slate-200'
                 }`}
               >
-                <p className="whitespace-pre-wrap">{m.content}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="whitespace-pre-wrap flex-1">{m.content}</p>
+                  {m.role === 'assistant' && (
+                    <button
+                      type="button"
+                      onClick={() => speakText(m.content, true)}
+                      title="Ascolta risposta"
+                      className="shrink-0 rounded-md p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/5 cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 {m.actions && m.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-1">
