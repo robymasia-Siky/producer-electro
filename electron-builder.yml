@@ -8,6 +8,9 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+extraResources:
+  - from: ableton-remote-script
+    to: ableton-remote-script
 win:
   target:
     - target: nsis

@@ -30,6 +30,7 @@ import {
   formatDurationMmSs,
   getEffectiveDurationSec,
   getSunoSettings,
+  STEM_LAYER_SPECS,
 } from '../utils/producerBrain.ts';
 import { EpPackModal } from './EpPackModal.tsx';
 import type {
@@ -38,6 +39,7 @@ import type {
   GeneratedPromptResult,
   ProducerConfig,
   QualityReport,
+  StemLayerTarget,
 } from '../types/producer.ts';
 
 interface OutputConsoleProps {
@@ -55,6 +57,7 @@ interface OutputConsoleProps {
   onToggleCommunityOptIn: (enabled: boolean) => void;
   communityEndpoint: string;
   onSyncCommunity: () => Promise<{ ok: boolean; added: number; error?: string }>;
+  onChangeStemTarget?: (stem: StemLayerTarget) => void;
 }
 
 interface ElectronExportBridge {
@@ -82,6 +85,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   onToggleCommunityOptIn,
   communityEndpoint,
   onSyncCommunity,
+  onChangeStemTarget,
 }) => {
   const [copiedField, setCopiedField] = useState<CopyTarget>(null);
   const [notesOpen, setNotesOpen] = useState<boolean>(true);
@@ -292,6 +296,41 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
           </span>
         )}
       </div>
+
+      {/* Stem-Layer Prompt Mode */}
+      {onChangeStemTarget && (
+        <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-2.5 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+              Suno Stem-Layer Mode
+            </span>
+            <span className="font-mono text-[9px] text-cyan-400">
+              {(config.stemTarget ?? 'full') === 'full'
+                ? 'Full Track'
+                : `Isola: ${STEM_LAYER_SPECS[config.stemTarget ?? 'full'].label}`}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {(Object.keys(STEM_LAYER_SPECS) as StemLayerTarget[]).map((stemKey) => {
+              const active = (config.stemTarget ?? 'full') === stemKey;
+              return (
+                <button
+                  key={stemKey}
+                  type="button"
+                  onClick={() => onChangeStemTarget(stemKey)}
+                  className={`rounded-md border px-2 py-1 font-mono text-[10px] transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200 font-semibold'
+                      : 'bg-[#0D1017] border-[#1E2433] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {STEM_LAYER_SPECS[stemKey].label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Primary Generate Button */}
       <button

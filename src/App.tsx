@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Disc3, Layers, Music2, Sliders, Sparkles } from 'lucide-react';
+import { AudioLines, Disc3, Layers, Music2, Sliders, Sparkles } from 'lucide-react';
 import { StudioTitlebar } from './components/StudioTitlebar.tsx';
 import { StudioHeader } from './components/StudioHeader.tsx';
 import { OllamaModal } from './components/OllamaModal.tsx';
@@ -7,6 +7,7 @@ import { GenreRack } from './components/GenreRack.tsx';
 import { InstrumentBrowser } from './components/InstrumentBrowser.tsx';
 import { MixMasteringRack } from './components/MixMasteringRack.tsx';
 import { ArrangementVocalRack } from './components/ArrangementVocalRack.tsx';
+import { AbletonBridgeRack } from './components/AbletonBridgeRack.tsx';
 import { OutputConsole } from './components/OutputConsole.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
 import { ABCompareModal } from './components/ABCompareModal.tsx';
@@ -51,7 +52,7 @@ import type {
   SubGenre,
 } from './types/producer.ts';
 
-type RackTab = 'genre' | 'instruments' | 'mix' | 'arrangement';
+type RackTab = 'genre' | 'instruments' | 'mix' | 'arrangement' | 'ableton';
 
 function instrumentsFromIds(ids: string[]): SelectedInstrument[] {
   const map = new Map(WORLD_INSTRUMENTS.map((i) => [i.id, i]));
@@ -506,6 +507,12 @@ export default function App() {
       icon: Layers,
       badge: config.vocalMode === 'instrumental' ? 'Inst' : 'Vocal',
     },
+    {
+      id: 'ableton',
+      label: '5. Ableton Live',
+      icon: AudioLines,
+      badge: 'DAW',
+    },
   ];
 
   return (
@@ -603,6 +610,17 @@ export default function App() {
                 learnedExamples={learnedExamples}
               />
             )}
+
+            {activeTab === 'ableton' && (
+              <AbletonBridgeRack
+                config={config}
+                onSelectStemForSuno={(stem) => {
+                  const nextCfg = { ...config, stemTarget: stem };
+                  setConfig(nextCfg);
+                  setResult(buildDeterministicPrompt(nextCfg));
+                }}
+              />
+            )}
           </div>
 
           {/* Right Sticky Output Console */}
@@ -625,6 +643,7 @@ export default function App() {
               }}
               communityEndpoint={communityEndpoint}
               onSyncCommunity={handleSyncCommunity}
+              onChangeStemTarget={(stemTarget) => handleChangeConfig({ stemTarget })}
             />
           </div>
         </div>

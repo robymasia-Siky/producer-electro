@@ -59,6 +59,34 @@ export interface ElectronAPI {
     isInstrumental: boolean;
     sunoSettings: NonNullable<ProducerConfig['sunoSettings']>;
   }) => Promise<{ opened: boolean; url: string }>;
+  getAbletonStatus: () => Promise<{
+    connected: boolean;
+    host: string;
+    port: number;
+    tempo?: number;
+    trackCount?: number;
+    tracks?: Array<{ index: number; name: string; devices: string[] }>;
+    masterDevices?: string[];
+    error?: string;
+  }>;
+  syncAbletonProject: (payload: {
+    config: ProducerConfig;
+    includeMidi: boolean;
+    includeNativeMixChain: boolean;
+    stemNames?: string[];
+  }) => Promise<{
+    ok: boolean;
+    tracksCreated: number;
+    clipsCreated: number;
+    devicesLoaded: number;
+    error?: string;
+  }>;
+  installAbletonScript: () => Promise<{
+    ok: boolean;
+    installedPaths: string[];
+    error?: string;
+  }>;
+  setAbletonPlayback: (playing: boolean) => Promise<{ status: string }>;
 }
 
 declare global {

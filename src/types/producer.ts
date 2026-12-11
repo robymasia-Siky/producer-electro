@@ -65,6 +65,15 @@ export type SubGenre =
   | FusionSubGenre;
 
 export type TargetPlatform = 'suno' | 'udio';
+export type StemLayerTarget =
+  | 'full'
+  | 'kick-sub'
+  | 'drums-perc'
+  | 'bassline'
+  | 'lead-arp'
+  | 'pad-atmos'
+  | 'vocals'
+  | 'fx-risers';
 export type GenerationMode = 'ollama' | 'instant';
 export type TrackLength = 'teaser' | 'radio' | 'club' | 'extended';
 export type EnergyLevel = 'Low' | 'Medium' | 'High' | 'Peak' | 'Explosive';
@@ -350,6 +359,7 @@ export interface ProducerConfig {
   customLyrics: string;
   excludeStyles: string;
   sunoSettings?: SunoAdvancedSettings;
+  stemTarget?: StemLayerTarget;
 }
 
 export interface GeneratedPromptResult {

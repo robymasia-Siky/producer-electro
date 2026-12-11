@@ -11,6 +11,7 @@ import {
   getEffectiveDurationSec,
   suggestSunoSettings,
 } from '../src/utils/producerBrain.ts';
+import { buildMidiPackForConfig } from '../electron/ableton/midiPatternEngine.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
 
@@ -259,4 +260,16 @@ test('Suno v6 settings (Vocal Gender, Duration, Max Mode, Weirdness/Style/Variet
   const psyAuto = suggestSunoSettings(makeConfig({ subGenre: 'Psytrance (Full-On)' }));
   assert.ok(psyAuto.weirdness >= 55);
   assert.equal(psyAuto.maxMode, true);
+});
+
+test('Suno Stem-Layer Mode isolates Kick & Sub and Ableton MIDI pack builds 4 tracks in Key', () => {
+  const kickCfg = makeConfig({ stemTarget: 'kick-sub', key: 'F minor', bpm: 134 });
+  const kickPrompt = buildDeterministicPrompt(kickCfg);
+  assert.ok(kickPrompt.trackTitle.includes('[STEM: Kick & Sub]'));
+  assert.ok(kickPrompt.stylePrompt.includes('ISOLATED STEM'));
+  assert.ok(kickPrompt.excludePrompt.toLowerCase().includes('melody'));
+
+  const midiPack = buildMidiPackForConfig(kickCfg);
+  assert.equal(midiPack.length, 4);
+  assert.ok(midiPack.every((t) => t.notes.length > 0 && t.nativeInstrument.length > 0));
 });

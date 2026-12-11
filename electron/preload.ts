@@ -22,6 +22,10 @@ export interface ElectronAPI {
   suggestInstruments: (config: unknown) => Promise<unknown>;
   translateSonicDna: (payload: { query: string; config: unknown }) => Promise<unknown>;
   openSunoBridge: (payload: unknown) => Promise<{ opened: boolean; url: string }>;
+  getAbletonStatus: () => Promise<unknown>;
+  syncAbletonProject: (payload: unknown) => Promise<unknown>;
+  installAbletonScript: () => Promise<unknown>;
+  setAbletonPlayback: (playing: boolean) => Promise<unknown>;
 }
 
 const api: ElectronAPI = {
@@ -42,6 +46,10 @@ const api: ElectronAPI = {
   suggestInstruments: (config) => ipcRenderer.invoke('ollama:suggest-instruments', config),
   translateSonicDna: (payload) => ipcRenderer.invoke('ollama:sonic-dna', payload),
   openSunoBridge: (payload) => ipcRenderer.invoke('suno:open-bridge', payload),
+  getAbletonStatus: () => ipcRenderer.invoke('ableton:status'),
+  syncAbletonProject: (payload) => ipcRenderer.invoke('ableton:sync', payload),
+  installAbletonScript: () => ipcRenderer.invoke('ableton:install-script'),
+  setAbletonPlayback: (playing) => ipcRenderer.invoke('ableton:play', playing),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);

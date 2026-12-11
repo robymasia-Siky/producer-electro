@@ -4,6 +4,12 @@ import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
+import {
+  getAbletonStatus,
+  installAbletonRemoteScript,
+  sendAbletonCommand,
+  syncProjectToAbleton,
+} from './ableton/abletonBridge';
 import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 
 const ollamaManager = new OllamaManager();
@@ -164,4 +170,28 @@ ipcMain.handle(
 );
 ipcMain.handle('suno:open-bridge', (_event, payload: SunoBridgePayload) =>
   openSunoBridge(payload, mainWindow)
+);
+ipcMain.handle('ableton:status', () => getAbletonStatus());
+ipcMain.handle(
+  'ableton:sync',
+  (
+    _event,
+    payload: {
+      config: ProducerConfig;
+      includeMidi: boolean;
+      includeNativeMixChain: boolean;
+      stemNames?: string[];
+    }
+  ) =>
+    syncProjectToAbleton(payload.config, {
+      includeMidi: payload.includeMidi,
+      includeNativeMixChain: payload.includeNativeMixChain,
+      stemNames: payload.stemNames,
+    })
+);
+ipcMain.handle('ableton:install-script', () =>
+  installAbletonRemoteScript(app.isPackaged ? process.resourcesPath : app.getAppPath())
+);
+ipcMain.handle('ableton:play', (_event, playing: boolean) =>
+  sendAbletonCommand(playing ? 'start_playback' : 'stop_playback')
 );

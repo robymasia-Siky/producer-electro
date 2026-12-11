@@ -9,9 +9,68 @@ import type {
   MixMasteringState,
   ProducerConfig,
   SelectedInstrument,
+  StemLayerTarget,
   SunoAdvancedSettings,
   TrackLength,
 } from '../types/producer';
+
+export interface StemLayerSpec {
+  id: StemLayerTarget;
+  label: string;
+  styleTag: string;
+  autoExclude: string;
+}
+
+export const STEM_LAYER_SPECS: Record<StemLayerTarget, StemLayerSpec> = {
+  full: {
+    id: 'full',
+    label: 'Full Mix',
+    styleTag: '',
+    autoExclude: '',
+  },
+  'kick-sub': {
+    id: 'kick-sub',
+    label: 'Kick & Sub',
+    styleTag: 'ISOLATED STEM: punchy club kick drum and mono sub-bass only, dry low-end loop',
+    autoExclude: 'melody, synth lead, chords, pads, arpeggios, vocals, hi-hats, crash cymbals, reverb wash',
+  },
+  'drums-perc': {
+    id: 'drums-perc',
+    label: 'Drums & Perc',
+    styleTag: 'ISOLATED STEM: crisp top drums, hi-hats, claps, snares and percussion groove only, no bass',
+    autoExclude: 'kick drum, sub-bass, bassline, synth lead, pads, chords, vocals',
+  },
+  bassline: {
+    id: 'bassline',
+    label: 'Bassline',
+    styleTag: 'ISOLATED STEM: driving bassline synth groove only, clean low-mid focus, no drums',
+    autoExclude: 'kick drum, drums, hi-hats, percussion, vocals, pads, synth lead',
+  },
+  'lead-arp': {
+    id: 'lead-arp',
+    label: 'Lead / Arp',
+    styleTag: 'ISOLATED STEM: main synth lead and arpeggio hook only, no drums or bass',
+    autoExclude: 'kick drum, drums, percussion, sub-bass, bassline, vocals',
+  },
+  'pad-atmos': {
+    id: 'pad-atmos',
+    label: 'Pad / Atmos',
+    styleTag: 'ISOLATED STEM: lush atmospheric pads, evolving textures and harmonic wash only, beatless',
+    autoExclude: 'kick drum, drums, percussion, bassline, vocals, sharp lead',
+  },
+  vocals: {
+    id: 'vocals',
+    label: 'Vocals / Choir',
+    styleTag: 'ISOLATED STEM: isolated acapella vocal hooks, chops and choir harmonies only, no beat',
+    autoExclude: 'kick drum, drums, percussion, bassline, synth lead, full mix',
+  },
+  'fx-risers': {
+    id: 'fx-risers',
+    label: 'FX & Risers',
+    styleTag: 'ISOLATED STEM: tension risers, white noise sweeps, impacts and dub FX transitions only',
+    autoExclude: 'kick drum, drums, bassline, melody, vocals, full beat',
+  },
+};
 
 export const DEFAULT_SUNO_SETTINGS: SunoAdvancedSettings = {
   vocalGender: 'auto',
@@ -364,8 +423,11 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     config.targetPlatform === 'suno' && suno.maxMode
       ? ['studio master fidelity']
       : [];
+  const stemSpec = STEM_LAYER_SPECS[config.stemTarget ?? 'full'];
+  const stemPrefix = stemSpec.id !== 'full' ? [stemSpec.styleTag] : [];
 
   const coreParts: string[] = [
+    ...stemPrefix,
     genreLabel,
     `${effectiveBpm} BPM`,
     keyTag,
@@ -517,8 +579,9 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
   }
 
   const excludeBase: string[] = [];
+  if (stemSpec.autoExclude) excludeBase.push(stemSpec.autoExclude);
   if (config.excludeStyles.trim()) excludeBase.push(config.excludeStyles.trim());
-  if (config.vocalMode === 'instrumental') {
+  if (config.vocalMode === 'instrumental' && stemSpec.id !== 'vocals') {
     excludeBase.push('vocals, singing, spoken word, rap, acapella');
   }
   excludeBase.push('lo-fi phone mic, off-beat drums, harsh digital clipping, acoustic country');
@@ -532,7 +595,9 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     ...(primarySpec.producerTips.slice(0, 2)),
   ];
 
-  const trackTitle = buildTrackTitle(config);
+  const baseTitle = buildTrackTitle(config);
+  const trackTitle =
+    stemSpec.id !== 'full' ? `${baseTitle} [STEM: ${stemSpec.label}]` : baseTitle;
 
   return {
     trackTitle,
@@ -828,6 +893,10 @@ export function buildOllamaUserPrompt(
       sunoControls:
         config.targetPlatform === 'suno'
           ? {
+              stemIsolation:
+                config.stemTarget && config.stemTarget !== 'full'
+                  ? STEM_LAYER_SPECS[config.stemTarget].styleTag
+                  : 'full mix',
               duration: formatDurationMmSs(getEffectiveDurationSec(config)),
               maxMode: getSunoSettings(config).maxMode,
               weirdnessPercent: getSunoSettings(config).weirdness,
