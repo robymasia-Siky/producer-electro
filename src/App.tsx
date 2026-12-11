@@ -8,7 +8,7 @@ import { InstrumentBrowser } from './components/InstrumentBrowser.tsx';
 import { MixMasteringRack } from './components/MixMasteringRack.tsx';
 import { ArrangementVocalRack } from './components/ArrangementVocalRack.tsx';
 import { AbletonBridgeRack } from './components/AbletonBridgeRack.tsx';
-import { ProducerChatDrawer } from './components/ProducerChatDrawer.tsx';
+import { ProducerChatPanel } from './components/ProducerChatPanel.tsx';
 import { OutputConsole } from './components/OutputConsole.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
 import { ABCompareModal } from './components/ABCompareModal.tsx';
@@ -142,7 +142,6 @@ export default function App() {
   const [isOllamaModalOpen, setIsOllamaModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isABOpen, setIsABOpen] = useState(false);
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const [result, setResult] = useState<GeneratedPromptResult | null>(() =>
     buildDeterministicPrompt(createInitialConfig())
@@ -535,13 +534,26 @@ export default function App() {
         historyCount={history.length}
         onOpenAB={() => setIsABOpen(true)}
         abCount={abCount}
-        onOpenChat={() => setIsChatOpen(true)}
       />
 
       <main className="relative z-10 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.42fr)_minmax(390px,1fr)] gap-5 items-start">
           {/* Left/Center Studio Rack */}
           <div className="space-y-4">
+            {/* Producer AI Command Chat (always visible on first page) */}
+            <ProducerChatPanel
+              config={config}
+              onApplyRackPatch={(patch) => {
+                const next = { ...config, ...patch };
+                setConfig(next);
+                return next;
+              }}
+              onTriggerGenerate={(overrideCfg) => {
+                const target = overrideCfg ?? config;
+                setResult(buildDeterministicPrompt(target));
+              }}
+            />
+
             {/* Hardware Rack Navigation Tabs */}
             <div className="studio-rack rounded-xl p-1.5 flex flex-wrap gap-1.5">
               {tabs.map((t) => {
@@ -718,21 +730,6 @@ export default function App() {
         onClearAll={() => {
           setAbSlots([null, null]);
           saveABSlots([null, null]);
-        }}
-      />
-
-      <ProducerChatDrawer
-        isOpen={isChatOpen}
-        onClose={() => setIsChatOpen(false)}
-        config={config}
-        onApplyRackPatch={(patch) => {
-          const next = { ...config, ...patch };
-          setConfig(next);
-          return next;
-        }}
-        onTriggerGenerate={(overrideCfg) => {
-          const target = overrideCfg ?? config;
-          setResult(buildDeterministicPrompt(target));
         }}
       />
     </div>
