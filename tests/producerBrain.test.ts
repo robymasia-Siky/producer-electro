@@ -17,6 +17,11 @@ import {
   buildSoundEngineerBrief,
   SOUND_ENGINEERING_KNOWLEDGE,
 } from '../src/data/soundEngineeringKnowledge.ts';
+import { findRelevantEngineeringPresets } from '../src/data/soundEngineerPresets.ts';
+import {
+  buildEvolvingMemoryBlock,
+  getEngineerRank,
+} from '../src/utils/engineerMemory.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
 
@@ -296,4 +301,30 @@ test('Sound Engineering Knowledge Base computes BPM-synced timing and Ableton de
   assert.ok(brief.includes('1/16 note = 120 ms'));
   assert.ok(brief.includes('EQ Eight'));
   assert.ok(brief.includes('Auto Filter'));
+});
+
+test('HuggingFace DiffVox RAG & Evolving Sound Engineer Memory evolve rank and retrieve presets', () => {
+  const cfg = makeConfig({ vocalMode: 'hooks', subGenre: 'Melodic Techno' });
+  const presets = findRelevantEngineeringPresets('vocal eq compressor reverb', cfg, 2);
+  assert.equal(presets.length, 2);
+  assert.equal(presets[0].source, 'huggingface:aim-qmul/diffvox');
+
+  assert.equal(getEngineerRank(0).level, 1);
+  assert.equal(getEngineerRank(15).level, 3);
+  assert.equal(getEngineerRank(25).title, 'Mastering Genius');
+
+  const mem = buildEvolvingMemoryBlock(
+    [
+      {
+        id: '1',
+        vote: 'up',
+        subGenre: 'Melodic Techno',
+        bpm: 126,
+        lesson: 'Glue Compressor 20ms attack + Utility Bass Mono 120Hz',
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    cfg
+  );
+  assert.ok(mem.includes('LIKED [Melodic Techno @ 126 BPM]'));
 });

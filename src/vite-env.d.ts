@@ -115,6 +115,14 @@ export interface ElectronAPI {
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     config: ProducerConfig;
     abletonConnected: boolean;
+    engineerLessons?: Array<{
+      id: string;
+      vote: 'up' | 'down';
+      subGenre: string;
+      bpm: number;
+      lesson: string;
+      createdAt: string;
+    }>;
   }) => Promise<{
     reply: string;
     rackPatch?: Partial<ProducerConfig>;

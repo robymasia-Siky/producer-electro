@@ -10,7 +10,7 @@
 [![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-100%25_Local-000000?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
-[![Tests](https://img.shields.io/badge/Tests-32%2F32_Passing-10B981?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-33%2F33_Passing-10B981?style=for-the-badge)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 *Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts for **Suno v6** and **Udio**.*
@@ -79,7 +79,7 @@ npm run dev
 ```
 
 ### Windows One-Click Test & Portable Launch
-Double-click **`TEST_FUNZIONALITA.bat`** to run all 32 tests, TypeScript checks, production build, and launch the portable desktop app without installing.
+Double-click **`TEST_FUNZIONALITA.bat`** to run all 33 tests, TypeScript checks, production build, and launch the portable desktop app without installing.
 
 ### Create the Dedicated `producer-ai` Ollama Model
 ```bash

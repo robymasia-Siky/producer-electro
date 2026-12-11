@@ -15,6 +15,11 @@ import {
 import { GENRE_DATABASE } from '../../src/data/genres.ts';
 import { WORLD_INSTRUMENTS } from '../../src/data/instruments.ts';
 import { buildSoundEngineerBrief } from '../../src/data/soundEngineeringKnowledge.ts';
+import { findRelevantEngineeringPresets } from '../../src/data/soundEngineerPresets.ts';
+import {
+  buildEvolvingMemoryBlock,
+  type EngineerLesson,
+} from '../../src/utils/engineerMemory.ts';
 import type { AbletonChatTrackPlan } from '../ableton/abletonBridge';
 import type {
   ConceptSparkOption,
@@ -720,7 +725,8 @@ export class LocalLlmClient {
   async chatWithProducer(
     messages: ProducerChatMessage[],
     config: ProducerConfig,
-    abletonConnected: boolean
+    abletonConnected: boolean,
+    engineerLessons: EngineerLesson[] = []
   ): Promise<ProducerChatResult> {
     const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     if (config.generationMode === 'instant') {
@@ -743,6 +749,17 @@ export class LocalLlmClient {
 
     try {
       const validSubGenres = Object.keys(GENRE_DATABASE);
+      const ragPresets = findRelevantEngineeringPresets(lastUser, config, 3);
+      const ragBlock = ragPresets
+        .map(
+          (p) =>
+            `- ${p.title} (${p.source}): ${p.summary} | Devices: ${p.abletonChain
+              .map((c) => `${c.device} [${c.settings}]`)
+              .join('; ')}`
+        )
+        .join('\n');
+      const memoryBlock = buildEvolvingMemoryBlock(engineerLessons, config);
+
       const systemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, an elite electronic music producer, sound designer, and Ableton Live engineer inside Producer Electro.
 You reply in the user's language (Italian if user writes Italian) AND you can directly control:
 1. The Studio Rack (subGenre, bpm, key, energy, moods, concept, stemTarget)
@@ -756,6 +773,11 @@ CURRENT STUDIO STATE:
 - Valid SubGenres: ${validSubGenres.join(', ')}
 
 ${buildSoundEngineerBrief(config.bpm)}
+
+RETRIEVED STUDIO & HUGGINGFACE PRESETS (use exact Hz/dB/ms/ratio values when advising or building chains):
+${ragBlock}
+
+${memoryBlock}
 
 Return ONLY valid JSON:
 {

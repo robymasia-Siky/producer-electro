@@ -212,8 +212,22 @@ ipcMain.handle(
       messages: ProducerChatMessage[];
       config: ProducerConfig;
       abletonConnected: boolean;
+      engineerLessons?: Array<{
+        id: string;
+        vote: 'up' | 'down';
+        subGenre: string;
+        bpm: number;
+        lesson: string;
+        createdAt: string;
+      }>;
     }
-  ) => llmClient.chatWithProducer(payload.messages, payload.config, payload.abletonConnected)
+  ) =>
+    llmClient.chatWithProducer(
+      payload.messages,
+      payload.config,
+      payload.abletonConnected,
+      payload.engineerLessons ?? []
+    )
 );
 ipcMain.handle(
   'tts:speak',

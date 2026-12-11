@@ -8,11 +8,19 @@ import {
   Send,
   Sparkles,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   User,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
+import {
+  getEngineerRank,
+  loadEngineerLessons,
+  saveEngineerLesson,
+  type EngineerLesson,
+} from '../utils/engineerMemory.ts';
 import type { ProducerConfig } from '../types/producer.ts';
 
 interface AbletonPlanItem {
@@ -37,6 +45,7 @@ interface ChatUiMessage {
   actions?: string[];
   abletonPlans?: AbletonPlanItem[];
   abletonExecuted?: string;
+  vote?: 'up' | 'down';
 }
 
 interface ProducerChatPanelProps {
@@ -81,8 +90,22 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [neuralVoice, setNeuralVoice] = useState('it-IT-GiuseppeNeural');
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [lessons, setLessons] = useState<EngineerLesson[]>(() => loadEngineerLessons());
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const engineerRank = getEngineerRank(lessons.length);
+
+  const handleVoteMessage = (msg: ChatUiMessage, vote: 'up' | 'down') => {
+    const summary = msg.content.slice(0, 180);
+    const updated = saveEngineerLesson({
+      vote,
+      subGenre: config.subGenre,
+      bpm: config.bpm,
+      lesson: summary,
+    });
+    setLessons(updated);
+    setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, vote } : m)));
+  };
 
   const stopSpeaking = () => {
     if (audioRef.current) {
@@ -174,6 +197,7 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
         messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
         config,
         abletonConnected,
+        engineerLessons: lessons,
       });
 
       const actions: string[] = [];
@@ -215,11 +239,16 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
             <MessageSquare className="h-3.5 w-3.5 text-cyan-300" />
           </div>
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-100">
-              Producer AI Command Chat
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-100">
+                Producer AI Command Chat
+              </h2>
+              <span className="rounded-md bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-300">
+                Lv.{engineerRank.level} {engineerRank.title} · {lessons.length} lezioni
+              </span>
+            </div>
             <p className="font-mono text-[10px] text-slate-400">
-              {config.ollamaModel} · Controlla Rack, Suno Stems &amp; Ableton Live ({abletonConnected ? 'Connesso' : 'Offline'})
+              {config.ollamaModel} · HuggingFace DiffVox RAG · Ableton ({abletonConnected ? 'Connesso' : 'Offline'})
             </p>
           </div>
         </div>
@@ -314,14 +343,40 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <p className="whitespace-pre-wrap flex-1">{m.content}</p>
                 {m.role === 'assistant' && (
-                  <button
-                    type="button"
-                    onClick={() => void speakNeural(m.content, true)}
-                    title="Ascolta con Voce Neurale HD"
-                    className="shrink-0 rounded-md p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/5 cursor-pointer"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="shrink-0 flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleVoteMessage(m, 'up')}
+                      title="Impara: ottimo consiglio / funziona"
+                      className={`rounded-md p-1 cursor-pointer ${
+                        m.vote === 'up'
+                          ? 'text-emerald-400 bg-emerald-500/15'
+                          : 'text-slate-500 hover:text-emerald-300 hover:bg-white/5'
+                      }`}
+                    >
+                      <ThumbsUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleVoteMessage(m, 'down')}
+                      title="Evita in futuro"
+                      className={`rounded-md p-1 cursor-pointer ${
+                        m.vote === 'down'
+                          ? 'text-rose-400 bg-rose-500/15'
+                          : 'text-slate-500 hover:text-rose-300 hover:bg-white/5'
+                      }`}
+                    >
+                      <ThumbsDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void speakNeural(m.content, true)}
+                      title="Ascolta con Voce Neurale HD"
+                      className="rounded-md p-1 text-slate-400 hover:text-cyan-300 hover:bg-white/5 cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 )}
               </div>
 
