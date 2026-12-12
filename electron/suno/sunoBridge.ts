@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, clipboard } from 'electron';
 import type { SunoAdvancedSettings } from '../../src/types/producer';
 
 export interface SunoBridgePayload {
@@ -88,41 +88,44 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     return el.offsetParent !== null && rect.width > 10 && rect.height > 10;
   }
 
-  function findLyricsTextarea(styleEl) {
+  function findLyricsTarget(styleEl) {
     const direct = findField(
       [
         'textarea[data-testid*="lyric"]',
         'textarea[aria-label*="lyric" i]',
+        '[contenteditable="true"][aria-label*="lyric" i]',
+        '[role="textbox"][aria-label*="lyric" i]',
       ],
       ['lyric', 'write some', 'write your', 'add lyrics', 'enter lyrics', 'song structure', 'verse']
     );
-    if (direct && direct !== styleEl && direct.tagName === 'TEXTAREA' && isVisible(direct)) return direct;
+    if (direct && direct !== styleEl && isVisible(direct)) return direct;
 
-    // Look for a section/label whose exact text is "Lyrics" and find its visible <textarea>
+    // Look for a section/label whose exact text is "Lyrics" and find its visible textarea or contenteditable
     const labels = Array.from(document.querySelectorAll('label, span, div, h2, h3, p'));
     for (const lbl of labels) {
       const t = (lbl.textContent || '').trim().toLowerCase();
       if (t === 'lyrics' || t === 'custom lyrics') {
         let cur = lbl.parentElement;
-        for (let depth = 0; depth < 4 && cur; depth++) {
-          const ta = cur.querySelector('textarea');
-          if (ta && ta !== styleEl && isVisible(ta)) return ta;
+        for (let depth = 0; depth < 5 && cur; depth++) {
+          const ed = cur.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
+          if (ed && ed !== styleEl && isVisible(ed)) return ed;
           cur = cur.parentElement;
         }
       }
     }
 
-    // Fallback: visible <textarea> that is NOT Style or Exclude or Title
-    const tas = Array.from(document.querySelectorAll('textarea')).filter((ta) => {
-      if (ta === styleEl || !isVisible(ta)) return false;
-      const ph = (ta.getAttribute('placeholder') || ta.getAttribute('aria-label') || '').toLowerCase();
+    // Fallback: visible textarea or contenteditable that is NOT Style or Exclude or Title
+    const eds = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]')).filter((el) => {
+      if (el === styleEl || !isVisible(el)) return false;
+      const ph = (el.getAttribute('placeholder') || el.getAttribute('aria-label') || '').toLowerCase();
       return !ph.includes('style') && !ph.includes('exclude') && !ph.includes('title');
     });
-    return tas[0] || null;
+    return eds[0] || null;
   }
 
   function applyFields() {
     const filledNames = [];
+    let needsNativePaste = false;
 
     // Style of Music
     const styleEl = findField(
@@ -131,12 +134,6 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     );
     if (styleEl && isVisible(styleEl) && data.stylePrompt) {
       if (setNativeValue(styleEl, data.stylePrompt)) filledNames.push('Style');
-    }
-
-    // Lyrics / Arrangement
-    const lyricsEl = findLyricsTextarea(styleEl);
-    if (lyricsEl && data.arrangementAndLyrics) {
-      if (setNativeValue(lyricsEl, data.arrangementAndLyrics)) filledNames.push('Lyrics');
     }
 
     // Exclude Styles
@@ -164,14 +161,29 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
       clickButtonByText([data.sunoSettings.vocalGender]);
     }
 
-    // Sliders (Weirdness, Style Influence, Variety) - only count visible inputs
+    // Sliders (Weirdness, Style Influence, Variety)
     if (data.sunoSettings) {
       setRangeByLabel('weirdness', data.sunoSettings.weirdness);
       setRangeByLabel('style influence', data.sunoSettings.styleInfluence);
       setRangeByLabel('variety', data.sunoSettings.variety);
     }
 
-    return filledNames;
+    // Lyrics / Arrangement (run last so focus stays on Lyrics for native Electron paste!)
+    const lyricsEl = findLyricsTarget(styleEl);
+    if (lyricsEl && data.arrangementAndLyrics) {
+      if (lyricsEl.tagName === 'TEXTAREA') {
+        if (setNativeValue(lyricsEl, data.arrangementAndLyrics)) filledNames.push('Lyrics');
+      } else {
+        lyricsEl.focus();
+        try {
+          document.execCommand('selectAll', false, null);
+        } catch {}
+        needsNativePaste = true;
+        filledNames.push('Lyrics');
+      }
+    }
+
+    return { filledNames, needsNativePaste };
   }
 
   function renderHud(filledNames) {
@@ -207,10 +219,13 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     fillBtn.textContent = 'Compila Campi';
     fillBtn.style.cssText = 'background:#06b6d4;color:#08090c;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;';
     fillBtn.onclick = function() {
-      const names = applyFields();
-      status.textContent = names.length > 0
-        ? 'Compilati: ' + names.join(', ')
+      const res = applyFields();
+      status.textContent = res.filledNames.length > 0
+        ? 'Compilati: ' + res.filledNames.join(', ')
         : 'Apri Custom su Suno e riprova';
+      if (res.needsNativePaste) {
+        window.__peNeedsNativePaste = true;
+      }
     };
 
     const copyLyricsBtn = document.createElement('button');
@@ -237,24 +252,39 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     document.body.appendChild(hud);
   }
 
-  function runWithRetry(attempt) {
-    if (window.__peSunoRunId !== runId) return;
-    const clickedCustom = clickButtonByText(['custom']);
-    if (!clickedCustom && attempt < 12) {
-      setTimeout(function() { runWithRetry(attempt + 1); }, 350);
-      return;
+  return new Promise(function(resolve) {
+    function runWithRetry(attempt) {
+      if (window.__peSunoRunId !== runId) { resolve(false); return; }
+      const clickedCustom = clickButtonByText(['custom']);
+      if (!clickedCustom && attempt < 12) {
+        setTimeout(function() { runWithRetry(attempt + 1); }, 350);
+        return;
+      }
+      setTimeout(function() {
+        if (window.__peSunoRunId !== runId) { resolve(false); return; }
+        const res = applyFields();
+        renderHud(res.filledNames);
+        resolve(Boolean(res.needsNativePaste));
+      }, 450);
     }
-    setTimeout(function() {
-      if (window.__peSunoRunId !== runId) return;
-      const count = applyFields();
-      renderHud(count);
-    }, 450);
-  }
 
-  setTimeout(function() {
-    runWithRetry(0);
-  }, 500);
+    setTimeout(function() {
+      runWithRetry(0);
+    }, 500);
+  });
 })();`;
+}
+
+async function runAutofillAndPaste(win: BrowserWindow, payload: SunoBridgePayload) {
+  try {
+    const needsPaste = await win.webContents.executeJavaScript(buildAutofillScript(payload), true);
+    if (needsPaste && payload.arrangementAndLyrics && !win.isDestroyed()) {
+      clipboard.writeText(payload.arrangementAndLyrics);
+      win.webContents.paste();
+    }
+  } catch {
+    // ignore script injection errors during navigation
+  }
 }
 
 export async function openSunoBridge(
@@ -271,7 +301,7 @@ export async function openSunoBridge(
     if (!currentUrl.includes('suno.com/create')) {
       void sunoWindow.loadURL(targetUrl).catch(() => {});
     } else {
-      void sunoWindow.webContents.executeJavaScript(buildAutofillScript(payload)).catch(() => {});
+      void runAutofillAndPaste(sunoWindow, payload);
     }
     return { opened: true, url: currentUrl || targetUrl };
   }
@@ -300,9 +330,7 @@ export async function openSunoBridge(
     if (!sunoWindow || sunoWindow.isDestroyed() || !pendingPayload) return;
     const url = sunoWindow.webContents.getURL();
     if (url.includes('suno.com/create')) {
-      void sunoWindow.webContents
-        .executeJavaScript(buildAutofillScript(pendingPayload))
-        .catch(() => {});
+      void runAutofillAndPaste(sunoWindow, pendingPayload);
     }
   };
 
