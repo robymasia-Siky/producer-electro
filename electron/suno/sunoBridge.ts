@@ -17,6 +17,8 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
   const serialized = JSON.stringify(payload);
   return `(function() {
   const data = ${serialized};
+  const runId = Date.now() + Math.random();
+  window.__peSunoRunId = runId;
 
   function setNativeValue(el, value) {
     if (!el || el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
@@ -228,16 +230,18 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
   }
 
   function runWithRetry(attempt) {
+    if (window.__peSunoRunId !== runId) return;
     const hasFields = document.querySelectorAll('textarea, input').length > 0;
-    if (!hasFields && attempt < 15) {
-      setTimeout(function() { runWithRetry(attempt + 1); }, 400);
+    if (!hasFields && attempt < 12) {
+      setTimeout(function() { runWithRetry(attempt + 1); }, 350);
       return;
     }
     clickButtonByText(['custom']);
     setTimeout(function() {
+      if (window.__peSunoRunId !== runId) return;
       const count = applyFields();
       renderHud(count);
-    }, 450);
+    }, 350);
   }
 
   runWithRetry(0);
@@ -256,11 +260,11 @@ export async function openSunoBridge(
     sunoWindow.focus();
     const currentUrl = sunoWindow.webContents.getURL();
     if (!currentUrl.includes('suno.com/create')) {
-      await sunoWindow.loadURL(targetUrl);
+      void sunoWindow.loadURL(targetUrl).catch(() => {});
     } else {
-      await sunoWindow.webContents.executeJavaScript(buildAutofillScript(payload)).catch(() => {});
+      void sunoWindow.webContents.executeJavaScript(buildAutofillScript(payload)).catch(() => {});
     }
-    return { opened: true, url: sunoWindow.webContents.getURL() || targetUrl };
+    return { opened: true, url: currentUrl || targetUrl };
   }
 
   sunoWindow = new BrowserWindow({
@@ -287,15 +291,13 @@ export async function openSunoBridge(
     if (!sunoWindow || sunoWindow.isDestroyed() || !pendingPayload) return;
     const url = sunoWindow.webContents.getURL();
     if (url.includes('suno.com/create')) {
-      sunoWindow.webContents
+      void sunoWindow.webContents
         .executeJavaScript(buildAutofillScript(pendingPayload))
         .catch(() => {});
     }
   };
 
   sunoWindow.webContents.on('did-finish-load', injectIfCreate);
-  sunoWindow.webContents.on('did-navigate-in-page', injectIfCreate);
-
-  await sunoWindow.loadURL(targetUrl);
+  void sunoWindow.loadURL(targetUrl).catch(() => {});
   return { opened: true, url: targetUrl };
 }
