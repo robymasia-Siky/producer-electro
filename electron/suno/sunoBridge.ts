@@ -19,18 +19,8 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
   const data = ${serialized};
 
   function setNativeValue(el, value) {
-    if (!el) return false;
-    if (el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
-      el.focus();
-      try {
-        document.execCommand('selectAll', false, null);
-        document.execCommand('insertText', false, value);
-      } catch {
-        el.textContent = value;
-      }
-      el.dispatchEvent(new InputEvent('input', { bubbles: true, data: value }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return true;
+    if (!el || el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
+      return false;
     }
     const proto = el.tagName === 'TEXTAREA'
       ? window.HTMLTextAreaElement.prototype
@@ -51,7 +41,7 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     for (const btn of btns) {
       const txt = (btn.innerText || btn.textContent || '').trim().toLowerCase();
       if (!txt) continue;
-      if (patterns.some((p) => txt === p || txt.includes(p))) {
+      if (patterns.some((p) => txt === p)) {
         btn.click();
         return true;
       }
@@ -95,52 +85,32 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
       [
         'textarea[data-testid*="lyric"]',
         'textarea[aria-label*="lyric" i]',
-        '[contenteditable="true"][aria-label*="lyric" i]',
-        '[role="textbox"][aria-label*="lyric" i]',
       ],
       ['lyric', 'write some', 'write your', 'add lyrics', 'enter lyrics', 'song structure', 'verse']
     );
-    if (direct && direct !== styleEl) return direct;
+    if (direct && direct !== styleEl && direct.tagName === 'TEXTAREA') return direct;
 
-    // Look for a section/label whose text starts with or equals "Lyrics"
-    const labels = Array.from(document.querySelectorAll('label, span, div, h2, h3, p, button'));
+    // Look for a section/label whose exact text is "Lyrics" and find its <textarea>
+    const labels = Array.from(document.querySelectorAll('label, span, div, h2, h3, p'));
     for (const lbl of labels) {
       const t = (lbl.textContent || '').trim().toLowerCase();
       if (t === 'lyrics' || t === 'custom lyrics') {
         let cur = lbl.parentElement;
-        for (let depth = 0; depth < 5 && cur; depth++) {
-          const ta = cur.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
+        for (let depth = 0; depth < 4 && cur; depth++) {
+          const ta = cur.querySelector('textarea');
           if (ta && ta !== styleEl) return ta;
           cur = cur.parentElement;
         }
       }
     }
 
-    // Fallback: largest visible textarea or textbox that is not Style or Exclude
-    const tas = Array.from(document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]')).filter((ta) => {
+    // Fallback: visible <textarea> that is NOT Style or Exclude
+    const tas = Array.from(document.querySelectorAll('textarea')).filter((ta) => {
       if (ta === styleEl) return false;
       const ph = (ta.getAttribute('placeholder') || ta.getAttribute('aria-label') || '').toLowerCase();
       return !ph.includes('style') && !ph.includes('exclude') && !ph.includes('title') && ta.offsetParent !== null;
     });
     return tas[0] || null;
-  }
-
-  function ensureLyricsVisible() {
-    // If Instrumental switch is ON, Suno hides Lyrics; turn it OFF if we have arrangement/lyrics
-    const switches = Array.from(document.querySelectorAll('[role="switch"], input[type="checkbox"]'));
-    for (const sw of switches) {
-      const container = sw.closest('div, label, section') || sw.parentElement;
-      const txt = (container ? container.innerText : '').toLowerCase();
-      if (txt.includes('instrumental')) {
-        const checked = sw.getAttribute('aria-checked') === 'true' || sw.checked === true;
-        if (checked) sw.click();
-      }
-    }
-    // Click collapsed Lyrics accordion header if no textarea is visible yet
-    const hasLyricTa = Boolean(findLyricsTextarea(null));
-    if (!hasLyricTa) {
-      clickButtonByText(['lyrics']);
-    }
   }
 
   function applyFields() {
@@ -227,13 +197,10 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     fillBtn.textContent = 'Compila Campi';
     fillBtn.style.cssText = 'background:#06b6d4;color:#08090c;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;';
     fillBtn.onclick = function() {
-      ensureLyricsVisible();
-      setTimeout(function() {
-        const count = applyFields();
-        status.textContent = count > 0
-          ? 'Producer Electro: ' + count + ' campi compilati!'
-          : 'Apri la tab Custom su Suno e riprova';
-      }, 200);
+      const count = applyFields();
+      status.textContent = count > 0
+        ? 'Producer Electro: ' + count + ' campi compilati!'
+        : 'Apri la tab Custom su Suno e riprova';
     };
 
     const copyLyricsBtn = document.createElement('button');
@@ -263,11 +230,8 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
   setTimeout(function() {
     clickButtonByText(['custom']);
     setTimeout(function() {
-      ensureLyricsVisible();
-      setTimeout(function() {
-        const count = applyFields();
-        renderHud(count);
-      }, 250);
+      const count = applyFields();
+      renderHud(count);
     }, 350);
   }, 600);
 })();`;
