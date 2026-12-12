@@ -760,6 +760,63 @@ export class LocalLlmClient {
         .join('\n');
       const memoryBlock = buildEvolvingMemoryBlock(engineerLessons, config);
 
+      const hasActionVerb =
+        /\b(crea|fai|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|build|create|add|make|set|generate|send)\b/i.test(
+          lastUser
+        );
+      const wantsAbleton =
+        hasActionVerb &&
+        /\b(ableton|traccia|tracce|track|tracks|midi|clip|automazion|automation|operator|wavetable|drift|drum rack|simpler|auto filter|catena|chain)\b/i.test(
+          lastUser
+        );
+      const wantsRackOrPrompt =
+        hasActionVerb &&
+        /\b(rack|suno|udio|prompt|stem|bpm|genere|subgenre|key|tonalit|energy|kick|bassline|lead|pad|vocal|fx|dub|techno|house|trance)\b/i.test(
+          lastUser
+        );
+      const isActionMode = wantsAbleton || wantsRackOrPrompt;
+
+      if (!isActionMode) {
+        const chatSystemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, a friendly, world-class electronic music producer, sound engineer, and Ableton Live specialist inside Producer Electro.
+Current studio context: ${config.subGenre} @ ${config.bpm} BPM in ${config.key}.
+${buildSoundEngineerBrief(config.bpm)}
+${memoryBlock ? `\n${memoryBlock}\n` : ''}
+Respond naturally, concisely, and directly in the user's language (Italian if they write in Italian).
+- If they greet you (e.g. "ciao", "hey"), greet them warmly as their studio partner and ask what track or mix you're working on.
+- If they ask a question about mixing, mastering, sound design, Ableton, or Suno, give a clear, practical answer with exact Hz/dB/ms values when helpful.
+- NEVER output JSON, code blocks, or Ableton track plans unless explicitly asked to create tracks.`;
+
+        const chatRes = await this.fetchImpl(`${this.endpoint}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            stream: false,
+            ...(isThinkingCapable ? { think: false } : {}),
+            options: { temperature: 0.7, num_predict: 500 },
+            messages: [
+              { role: 'system', content: chatSystemPrompt },
+              ...messages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+            ],
+          }),
+        });
+
+        if (!chatRes.ok) {
+          return {
+            reply: `Ollama non ha risposto (HTTP ${chatRes.status}). Verifica che Ollama sia avviato con il modello ${model}.`,
+          };
+        }
+        const chatData = (await chatRes.json()) as OllamaChatResponse;
+        const rawReply = (chatData.message?.content ?? chatData.response ?? '').trim();
+        const maybeJson = extractJsonFromLlmText(rawReply);
+        const cleanReply =
+          maybeJson && typeof maybeJson.reply === 'string' && maybeJson.reply.trim()
+            ? maybeJson.reply.trim()
+            : rawReply || 'Ciao! Dimmi pure su cosa stiamo lavorando in studio.';
+        return { reply: cleanReply };
+      }
+
       const systemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, an elite electronic music producer, sound designer, and Ableton Live engineer inside Producer Electro.
 You reply in the user's language (Italian if user writes Italian) AND you can directly control:
 1. The Studio Rack (subGenre, bpm, key, energy, moods, concept, stemTarget)
@@ -897,7 +954,7 @@ If the user is only asking a question without asking to change settings or build
         reply,
         rackPatch: rackPatch && Object.keys(rackPatch).length > 0 ? rackPatch : undefined,
         generatePrompt: Boolean(parsed.generatePrompt),
-        abletonTracks: abletonTracks.length > 0 ? abletonTracks : undefined,
+        abletonTracks: wantsAbleton && abletonTracks.length > 0 ? abletonTracks : undefined,
       };
     } catch {
       return {

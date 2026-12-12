@@ -176,3 +176,24 @@ test('LocalLlmClient.generateLyricSparks returns 3 AI lyric choices', async () =
   assert.equal(options.length, 3);
   assert.equal(options[0].title, 'Hook 1');
 });
+
+test('LocalLlmClient.chatWithProducer answers greetings naturally without Ableton plans', async () => {
+  const mockFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        message: { content: 'Ciao! Su quale traccia lavoriamo oggi in studio?' },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    )) as unknown as typeof fetch;
+
+  const client = new LocalLlmClient('http://127.0.0.1:11434', mockFetch);
+  const res = await client.chatWithProducer(
+    [{ role: 'user', content: 'ciao' }],
+    sampleConfig(),
+    true
+  );
+  assert.ok(res.reply.includes('Ciao'));
+  assert.equal(res.abletonTracks, undefined);
+  assert.equal(res.rackPatch, undefined);
+  assert.equal(res.generatePrompt, undefined);
+});
