@@ -57,6 +57,8 @@ interface OutputConsoleProps {
   onToggleCommunityOptIn: (enabled: boolean) => void;
   communityEndpoint: string;
   onSyncCommunity: () => Promise<{ ok: boolean; added: number; error?: string }>;
+  cloudShareState?: 'idle' | 'uploading' | 'shared' | 'error';
+  cloudShareError?: string | null;
   onChangeStemTarget?: (stem: StemLayerTarget) => void;
 }
 
@@ -85,6 +87,8 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   onToggleCommunityOptIn,
   communityEndpoint,
   onSyncCommunity,
+  cloudShareState = 'idle',
+  cloudShareError = null,
   onChangeStemTarget,
 }) => {
   const [copiedField, setCopiedField] = useState<CopyTarget>(null);
@@ -912,6 +916,24 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
                 </button>
               </div>
 
+              {cloudShareState === 'uploading' && (
+                <p className="font-mono text-[10px] text-cyan-300 flex items-center gap-1.5">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Invio al database Cloud in corso...
+                </p>
+              )}
+              {cloudShareState === 'shared' && (
+                <p className="font-mono text-[10px] text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  Condiviso nel database Cloud
+                </p>
+              )}
+              {cloudShareState === 'error' && (
+                <p className="font-mono text-[10px] text-rose-300 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3 w-3 text-rose-400" />
+                  Errore Cloud: {cloudShareError}
+                </p>
+              )}
               {cloudStatus && (
                 <p className="font-mono text-[10px] text-cyan-300">{cloudStatus}</p>
               )}

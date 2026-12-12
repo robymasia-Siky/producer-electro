@@ -153,6 +153,8 @@ export default function App() {
     loadLearnedExamples()
   );
   const [currentVote, setCurrentVote] = useState<FeedbackVote>(null);
+  const [cloudShareState, setCloudShareState] = useState<'idle' | 'uploading' | 'shared' | 'error'>('idle');
+  const [cloudShareError, setCloudShareError] = useState<string | null>(null);
   const [communityOptIn, setCommunityOptIn] = useState<boolean>(() =>
     loadCommunityOptIn()
   );
@@ -318,6 +320,8 @@ export default function App() {
   const handleGenerate = useCallback(async () => {
     setIsGenerating(true);
     setCurrentVote(null);
+    setCloudShareState('idle');
+    setCloudShareError(null);
     try {
       let nextResult: GeneratedPromptResult;
       if (
@@ -373,16 +377,26 @@ export default function App() {
   );
 
   const handleVote = useCallback(
-    (vote: 'up' | 'down') => {
+    async (vote: 'up' | 'down') => {
       if (!result) return;
       setCurrentVote(vote);
       if (vote === 'up') {
         setLearnedExamples((prev) => promoteToLearnedExample(config, result, prev));
         if (communityOptIn && communityEndpoint.trim()) {
+          setCloudShareState('uploading');
+          setCloudShareError(null);
           const score = quality?.overallScore ?? 85;
-          submitGoldToCommunity(communityEndpoint, config, result, score).catch(() => {});
+          const res = await submitGoldToCommunity(communityEndpoint, config, result, score);
+          if (res.ok) {
+            setCloudShareState('shared');
+          } else {
+            setCloudShareState('error');
+            setCloudShareError(res.error || 'Errore invio Cloud');
+          }
         }
       } else {
+        setCloudShareState('idle');
+        setCloudShareError(null);
         setLearnedExamples((prev) =>
           removeLearnedByStylePrompt(result.stylePrompt, prev)
         );
@@ -661,6 +675,8 @@ export default function App() {
               }}
               communityEndpoint={communityEndpoint}
               onSyncCommunity={handleSyncCommunity}
+              cloudShareState={cloudShareState}
+              cloudShareError={cloudShareError}
               onChangeStemTarget={(stemTarget) => handleChangeConfig({ stemTarget })}
             />
           </div>

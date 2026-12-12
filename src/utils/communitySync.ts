@@ -19,9 +19,9 @@ const DEFAULT_COMMUNITY_URL =
 
 export function loadCommunityOptIn(): boolean {
   try {
-    return localStorage.getItem(OPT_IN_KEY) === 'true';
+    return localStorage.getItem(OPT_IN_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 

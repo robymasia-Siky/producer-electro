@@ -78,20 +78,38 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     return false;
   }
 
+  function findLyricsTextarea(styleEl) {
+    const direct = findField(
+      ['textarea[data-testid*="lyric"]', 'textarea[aria-label*="lyric" i]'],
+      ['lyric', 'write some', 'write your', 'add lyrics', 'enter lyrics', 'song structure', 'verse']
+    );
+    if (direct && direct !== styleEl) return direct;
+
+    // Look for a section/label whose text starts with or equals "Lyrics"
+    const labels = Array.from(document.querySelectorAll('label, span, div, h2, h3, p'));
+    for (const lbl of labels) {
+      const t = (lbl.textContent || '').trim().toLowerCase();
+      if (t === 'lyrics' || t === 'custom lyrics') {
+        let cur = lbl.parentElement;
+        for (let depth = 0; depth < 4 && cur; depth++) {
+          const ta = cur.querySelector('textarea');
+          if (ta && ta !== styleEl) return ta;
+          cur = cur.parentElement;
+        }
+      }
+    }
+
+    // Fallback: largest visible textarea that is not Style or Exclude
+    const tas = Array.from(document.querySelectorAll('textarea')).filter((ta) => {
+      if (ta === styleEl) return false;
+      const ph = (ta.getAttribute('placeholder') || '').toLowerCase();
+      return !ph.includes('style') && !ph.includes('exclude') && ta.offsetParent !== null;
+    });
+    return tas[0] || null;
+  }
+
   function applyFields() {
     let filled = 0;
-
-    // Try switching to Custom mode if visible
-    clickButtonByText(['custom']);
-
-    // Lyrics / Arrangement
-    const lyricsEl = findField(
-      ['textarea[data-testid*="lyric"]', 'textarea[aria-label*="lyric" i]'],
-      ['lyric', 'write your own', 'enter lyrics', 'song structure']
-    );
-    if (lyricsEl && data.arrangementAndLyrics) {
-      if (setNativeValue(lyricsEl, data.arrangementAndLyrics)) filled++;
-    }
 
     // Style of Music
     const styleEl = findField(
@@ -100,6 +118,12 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     );
     if (styleEl && data.stylePrompt) {
       if (setNativeValue(styleEl, data.stylePrompt)) filled++;
+    }
+
+    // Lyrics / Arrangement
+    const lyricsEl = findLyricsTextarea(styleEl);
+    if (lyricsEl && data.arrangementAndLyrics) {
+      if (setNativeValue(lyricsEl, data.arrangementAndLyrics)) filled++;
     }
 
     // Exclude Styles
@@ -186,9 +210,12 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
   }
 
   setTimeout(function() {
-    const count = applyFields();
-    renderHud(count);
-  }, 700);
+    clickButtonByText(['custom']);
+    setTimeout(function() {
+      const count = applyFields();
+      renderHud(count);
+    }, 350);
+  }, 600);
 })();`;
 }
 
