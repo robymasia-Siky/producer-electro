@@ -162,6 +162,14 @@ ipcMain.handle(
     payload: { baseModel: string; goldExamples: LearnedExample[] }
   ) => ollamaManager.createProModel(payload.baseModel, payload.goldExamples)
 );
+ipcMain.handle('ollama:install-pro-release', () => {
+  const storageDir = path.join(app.getPath('userData'), 'models');
+  return ollamaManager.installProducerAiProFromRelease(storageDir, (pct, message) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('ollama:pro-install-progress', { pct, message });
+    }
+  });
+});
 ipcMain.handle(
   'ollama:generate',
   (

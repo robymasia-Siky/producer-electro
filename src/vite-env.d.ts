@@ -31,6 +31,15 @@ export interface ElectronAPI {
     baseModel: string;
     goldExamples: LearnedExample[];
   }) => Promise<{ ok: boolean; modelName?: string; error?: string }>;
+  installProducerAiProFromRelease: () => Promise<{
+    ok: boolean;
+    modelName?: string;
+    alreadyInstalled?: boolean;
+    error?: string;
+  }>;
+  onProInstallProgress: (
+    listener: (data: { pct: number; message: string }) => void
+  ) => () => void;
   generatePrompt: (
     payload:
       | ProducerConfig

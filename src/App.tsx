@@ -163,6 +163,13 @@ export default function App() {
   );
   const [tapFlash, setTapFlash] = useState(false);
   const tapTimesRef = useRef<number[]>([]);
+  const autoProAttemptedRef = useRef(false);
+  const [proInstallState, setProInstallState] = useState<{
+    active: boolean;
+    pct: number;
+    message: string;
+    error?: string;
+  }>({ active: false, pct: 0, message: '' });
 
   const quality = useMemo(
     () => (result ? analyzePromptQuality(config, result) : null),
@@ -203,6 +210,65 @@ export default function App() {
   useEffect(() => {
     refreshOllamaStatus();
   }, [refreshOllamaStatus]);
+
+  useEffect(() => {
+    const unsub = window.electronAPI?.onProInstallProgress?.((data) => {
+      setProInstallState({
+        active: data.pct < 100,
+        pct: data.pct,
+        message: data.message,
+      });
+    });
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      autoProAttemptedRef.current ||
+      !ollamaStatus?.installed ||
+      !ollamaStatus?.running ||
+      !window.electronAPI?.installProducerAiProFromRelease
+    ) {
+      return;
+    }
+    const hasPro = ollamaStatus.models.some((m) =>
+      m.name.toLowerCase().startsWith('producer-ai-pro')
+    );
+    if (hasPro) return;
+
+    autoProAttemptedRef.current = true;
+    setProInstallState({
+      active: true,
+      pct: 1,
+      message: 'Scaricamento automatico producer-ai-pro da GitHub Release...',
+    });
+
+    void window.electronAPI
+      .installProducerAiProFromRelease()
+      .then(async (res) => {
+        if (res.ok) {
+          setProInstallState({ active: false, pct: 100, message: '' });
+          await refreshOllamaStatus();
+        } else {
+          setProInstallState({
+            active: false,
+            pct: 0,
+            message: '',
+            error: res.error || 'Download modello non riuscito.',
+          });
+        }
+      })
+      .catch(() => {
+        setProInstallState({
+          active: false,
+          pct: 0,
+          message: '',
+          error: 'Errore di rete durante il download di producer-ai-pro.',
+        });
+      });
+  }, [ollamaStatus, refreshOllamaStatus]);
 
   const handleChangeConfig = useCallback((patch: Partial<ProducerConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -552,6 +618,40 @@ export default function App() {
         onOpenAB={() => setIsABOpen(true)}
         abCount={abCount}
       />
+
+      {(proInstallState.active || proInstallState.error) && (
+        <div className="relative z-10 max-w-[1600px] w-full mx-auto px-4 sm:px-6 pt-3">
+          <div className="rounded-xl border border-cyan-500/30 bg-slate-900/90 px-4 py-2.5 flex items-center justify-between gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between text-xs mb-1">
+                <span className={proInstallState.error ? 'text-amber-300 font-medium' : 'text-cyan-200 font-medium'}>
+                  {proInstallState.error ? `Modello producer-ai-pro: ${proInstallState.error}` : proInstallState.message}
+                </span>
+                {!proInstallState.error && (
+                  <span className="font-mono text-cyan-300 font-bold">{proInstallState.pct}%</span>
+                )}
+              </div>
+              {!proInstallState.error && (
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-300"
+                    style={{ width: `${proInstallState.pct}%` }}
+                  />
+                </div>
+              )}
+            </div>
+            {proInstallState.error && (
+              <button
+                type="button"
+                onClick={() => setProInstallState({ active: false, pct: 0, message: '' })}
+                className="text-xs text-slate-400 hover:text-white px-2 py-1 rounded border border-slate-700"
+              >
+                Chiudi
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <main className="relative z-10 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 flex-1">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.42fr)_minmax(390px,1fr)] gap-5 items-start">

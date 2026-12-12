@@ -16,6 +16,15 @@ export interface ElectronAPI {
   listModels: () => Promise<unknown>;
   pullModel: (modelName: string) => Promise<unknown>;
   createProModel: (payload: { baseModel: string; goldExamples: unknown[] }) => Promise<unknown>;
+  installProducerAiProFromRelease: () => Promise<{
+    ok: boolean;
+    modelName?: string;
+    alreadyInstalled?: boolean;
+    error?: string;
+  }>;
+  onProInstallProgress: (
+    listener: (data: { pct: number; message: string }) => void
+  ) => () => void;
   generatePrompt: (payload: unknown) => Promise<unknown>;
   generateSparks: (config: unknown) => Promise<unknown>;
   generateLyricSparks: (config: unknown) => Promise<unknown>;
@@ -43,6 +52,12 @@ const api: ElectronAPI = {
   listModels: () => ipcRenderer.invoke('ollama:models'),
   pullModel: (modelName) => ipcRenderer.invoke('ollama:pull', modelName),
   createProModel: (payload) => ipcRenderer.invoke('ollama:create-pro', payload),
+  installProducerAiProFromRelease: () => ipcRenderer.invoke('ollama:install-pro-release'),
+  onProInstallProgress: (listener) => {
+    const handler = (_event: unknown, data: { pct: number; message: string }) => listener(data);
+    ipcRenderer.on('ollama:pro-install-progress', handler);
+    return () => ipcRenderer.removeListener('ollama:pro-install-progress', handler);
+  },
   generatePrompt: (payload) => ipcRenderer.invoke('ollama:generate', payload),
   generateSparks: (config) => ipcRenderer.invoke('ollama:sparks', config),
   generateLyricSparks: (config) => ipcRenderer.invoke('ollama:lyric-sparks', config),
