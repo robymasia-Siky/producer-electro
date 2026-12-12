@@ -219,12 +219,25 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     fillBtn.textContent = 'Compila Campi';
     fillBtn.style.cssText = 'background:#06b6d4;color:#08090c;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;';
     fillBtn.onclick = function() {
-      const res = applyFields();
-      status.textContent = res.filledNames.length > 0
-        ? 'Compilati: ' + res.filledNames.join(', ')
-        : 'Apri Custom su Suno e riprova';
-      if (res.needsNativePaste) {
-        window.__peNeedsNativePaste = true;
+      const executeFill = function() {
+        const res = applyFields();
+        status.textContent = res.filledNames.length > 0
+          ? 'Compilati: ' + res.filledNames.join(', ')
+          : 'Apri Custom su Suno e riprova';
+        if (res.needsNativePaste) {
+          console.log('__PE_SUNO_PASTE_LYRICS__');
+        }
+      };
+
+      const styleReady = findField(
+        ['textarea[data-testid*="style"]', 'input[data-testid*="style"]', 'textarea[aria-label*="style" i]'],
+        ['style of music', 'enter style', 'genre', 'styles']
+      );
+      if (styleReady && isVisible(styleReady)) {
+        executeFill();
+      } else {
+        clickButtonByText(['custom']);
+        setTimeout(executeFill, 150);
       }
     };
 
@@ -252,25 +265,39 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     document.body.appendChild(hud);
   }
 
+  function isCustomReady() {
+    const styleEl = findField(
+      ['textarea[data-testid*="style"]', 'input[data-testid*="style"]', 'textarea[aria-label*="style" i]'],
+      ['style of music', 'enter style', 'genre', 'styles']
+    );
+    if (styleEl && isVisible(styleEl)) return true;
+    const lyricsEl = findLyricsTarget(styleEl);
+    return Boolean(lyricsEl && isVisible(lyricsEl));
+  }
+
   return new Promise(function(resolve) {
+    let clickedCustom = false;
     function runWithRetry(attempt) {
       if (window.__peSunoRunId !== runId) { resolve(false); return; }
-      const clickedCustom = clickButtonByText(['custom']);
-      if (!clickedCustom && attempt < 12) {
-        setTimeout(function() { runWithRetry(attempt + 1); }, 350);
-        return;
-      }
-      setTimeout(function() {
-        if (window.__peSunoRunId !== runId) { resolve(false); return; }
+      if (isCustomReady()) {
         const res = applyFields();
         renderHud(res.filledNames);
         resolve(Boolean(res.needsNativePaste));
-      }, 450);
+        return;
+      }
+      if (!clickedCustom) {
+        clickedCustom = clickButtonByText(['custom']);
+      }
+      if (attempt < 30) {
+        setTimeout(function() { runWithRetry(attempt + 1); }, 100);
+        return;
+      }
+      const res = applyFields();
+      renderHud(res.filledNames);
+      resolve(Boolean(res.needsNativePaste));
     }
 
-    setTimeout(function() {
-      runWithRetry(0);
-    }, 500);
+    runWithRetry(0);
   });
 })();`;
 }
@@ -333,6 +360,23 @@ export async function openSunoBridge(
       void runAutofillAndPaste(sunoWindow, pendingPayload);
     }
   };
+
+  sunoWindow.webContents.on('console-message', (detailsOrEvent: unknown, _level?: number, legacyMessage?: string) => {
+    const msg = typeof legacyMessage === 'string'
+      ? legacyMessage
+      : (detailsOrEvent && typeof (detailsOrEvent as { message?: unknown }).message === 'string'
+        ? (detailsOrEvent as { message: string }).message
+        : '');
+    if (
+      msg === '__PE_SUNO_PASTE_LYRICS__' &&
+      sunoWindow &&
+      !sunoWindow.isDestroyed() &&
+      pendingPayload?.arrangementAndLyrics
+    ) {
+      clipboard.writeText(pendingPayload.arrangementAndLyrics);
+      sunoWindow.webContents.paste();
+    }
+  });
 
   sunoWindow.webContents.on('did-finish-load', injectIfCreate);
   void sunoWindow.loadURL(targetUrl).catch(() => {});
