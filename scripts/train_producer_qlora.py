@@ -16,7 +16,7 @@ from trl import SFTConfig, SFTTrainer
 
 def main():
     parser = argparse.ArgumentParser(description="Train Producer Electro QLoRA model")
-    parser.add_argument("--model", default="Qwen/Qwen2.5-3B-Instruct", help="Base HF model ID")
+    parser.add_argument("--model", default="XHToken/Spark-X2.6-4B", help="Base HF model ID (producer-ai base)")
     parser.add_argument("--dataset", default="dataset/producer-master-qlora.jsonl", help="ChatML JSONL path")
     parser.add_argument("--epochs", type=int, default=3, help="Number of training epochs")
     parser.add_argument("--max-seq-len", type=int, default=1024, help="Max token length")
@@ -121,13 +121,23 @@ def main():
     print(f"[OK] Modello unito salvato in {merged_dir}")
 
     modelfile_path = "Modelfile.producer-qlora"
+    system_block = ""
+    if os.path.exists("Modelfile.producer-ai"):
+        with open("Modelfile.producer-ai", "r", encoding="utf-8") as base_mf:
+            raw_mf = base_mf.read()
+            sys_idx = raw_mf.find('SYSTEM """')
+            if sys_idx != -1:
+                system_block = "\n" + raw_mf[sys_idx:].strip() + "\n"
+
     with open(modelfile_path, "w", encoding="utf-8") as mf:
         mf.write(f"FROM ./{merged_dir.replace(os.sep, '/')}\n")
         mf.write("PARAMETER temperature 0.65\n")
         mf.write("PARAMETER top_p 0.9\n")
         mf.write("PARAMETER repeat_penalty 1.1\n")
         mf.write("PARAMETER num_ctx 8192\n")
-    print(f"[OK] Creato {modelfile_path}. Ora puoi eseguire: ollama create producer-qlora -f {modelfile_path}")
+        if system_block:
+            mf.write(system_block)
+    print(f"[OK] Creato {modelfile_path}. Ora puoi eseguire: ollama create producer-ai -f {modelfile_path}")
 
 
 if __name__ == "__main__":
