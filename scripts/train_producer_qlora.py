@@ -16,7 +16,7 @@ from trl import SFTConfig, SFTTrainer
 
 def main():
     parser = argparse.ArgumentParser(description="Train Producer Electro QLoRA model")
-    parser.add_argument("--model", default="XHToken/Spark-X2.6-4B", help="Base HF model ID (producer-ai base)")
+    parser.add_argument("--model", default="unsloth/Llama-3.2-3B-Instruct", help="Base HF model ID (Llama-3.2-3B-Instruct)")
     parser.add_argument("--dataset", default="dataset/producer-master-qlora.jsonl", help="ChatML JSONL path")
     parser.add_argument("--epochs", type=int, default=3, help="Number of training epochs")
     parser.add_argument("--max-seq-len", type=int, default=1024, help="Max token length")
@@ -42,20 +42,72 @@ def main():
     dataset = dataset.map(format_chat, remove_columns=dataset.column_names)
 
     use_bf16 = torch.cuda.is_bf16_supported()
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.bfloat16 if use_bf16 else torch.float16,
+        bnb_4bit_compute_dtype=compute_dtype,
         bnb_4bit_use_double_quant=True,
     )
 
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         quantization_config=bnb_config,
+        torch_dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
     model = prepare_model_for_kbit_training(model)
+
+    # Fix Spark-X2.6-4B DecoderLayer casting hidden_states to gate_proj.weight.dtype (uint8 in 4-bit QLoRA)
+    if hasattr(model, "model") and hasattr(model.model, "layers") and len(model.model.layers) > 0:
+        sample_layer = model.model.layers[0]
+        if hasattr(sample_layer, "mlp") and hasattr(sample_layer.mlp, "gate_proj"):
+            if sample_layer.mlp.gate_proj.weight.dtype == torch.uint8:
+                layer_cls = type(sample_layer)
+                if not getattr(layer_cls, "_pe_patched", False):
+                    def _patched_spark_forward(
+                        self,
+                        hidden_states,
+                        position_embeddings,
+                        attention_mask=None,
+                        past_key_values=None,
+                        cache_position=None,
+                        position_ids=None,
+                        **kwargs,
+                    ):
+                        residual = hidden_states
+                        hidden_states = self.input_layernorm(hidden_states).to(compute_dtype)
+                        hidden_states, _ = self.self_attn(
+                            hidden_states=hidden_states,
+                            position_embeddings=position_embeddings,
+                            attention_mask=attention_mask,
+                            past_key_values=past_key_values,
+                            cache_position=cache_position,
+                            position_ids=position_ids,
+                        )
+                        hidden_states = residual + hidden_states
+                        residual = hidden_states
+                        hidden_states = self.post_attention_layernorm(hidden_states).to(compute_dtype)
+                        hidden_states = self.mlp(hidden_states)
+                        return residual + hidden_states
+
+                    layer_cls.forward = _patched_spark_forward
+                    layer_cls._pe_patched = True
+                    print("[PATCH] Spark2_5DecoderLayer patched for 4-bit QLoRA compute_dtype")
+
+    # Auto-detect linear module names (supports Spark-X2.6 q_k_v_proj/out_proj AND Qwen/Llama q_proj/k_proj/v_proj)
+    candidate_modules = {
+        "q_k_v_proj", "out_proj", "g_proj",
+        "q_proj", "k_proj", "v_proj", "o_proj",
+        "gate_proj", "up_proj", "down_proj",
+    }
+    found_modules = sorted({
+        name.split(".")[-1]
+        for name, mod in model.named_modules()
+        if name.split(".")[-1] in candidate_modules
+    })
+    print(f"[LORA] Target modules: {found_modules}")
 
     lora_config = LoraConfig(
         r=16,
@@ -63,11 +115,11 @@ def main():
         lora_dropout=0.05,
         bias="none",
         task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+        target_modules=found_modules or ["q_k_v_proj", "out_proj", "gate_proj", "up_proj", "down_proj"],
     )
 
-    adapter_dir = os.path.join("models", "producer-qlora-adapter")
-    merged_dir = os.path.join("models", "producer-qlora-merged")
+    adapter_dir = os.path.join("models", "producer-ai-pro-adapter")
+    merged_dir = os.path.join("models", "producer-ai-pro-merged")
     os.makedirs("models", exist_ok=True)
 
     sft_args = SFTConfig(
@@ -120,14 +172,14 @@ def main():
     tokenizer.save_pretrained(merged_dir)
     print(f"[OK] Modello unito salvato in {merged_dir}")
 
-    modelfile_path = "Modelfile.producer-qlora"
+    modelfile_path = "Modelfile.producer-ai-pro"
     system_block = ""
     if os.path.exists("Modelfile.producer-ai"):
         with open("Modelfile.producer-ai", "r", encoding="utf-8") as base_mf:
             raw_mf = base_mf.read()
             sys_idx = raw_mf.find('SYSTEM """')
             if sys_idx != -1:
-                system_block = "\n" + raw_mf[sys_idx:].strip() + "\n"
+                system_block = "\n" + raw_mf[sys_idx:].replace("/no_think\n", "").strip() + "\n"
 
     with open(modelfile_path, "w", encoding="utf-8") as mf:
         mf.write(f"FROM ./{merged_dir.replace(os.sep, '/')}\n")
@@ -137,7 +189,7 @@ def main():
         mf.write("PARAMETER num_ctx 8192\n")
         if system_block:
             mf.write(system_block)
-    print(f"[OK] Creato {modelfile_path}. Ora puoi eseguire: ollama create producer-ai -f {modelfile_path}")
+    print(f"[OK] Creato {modelfile_path}. Ora puoi eseguire: ollama create producer-ai-pro -f {modelfile_path}")
 
 
 if __name__ == "__main__":

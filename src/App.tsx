@@ -178,6 +178,9 @@ export default function App() {
             if (exists) return prev;
             const preferred =
               status.models.find((m) =>
+                m.name.toLowerCase().startsWith('producer-ai-pro')
+              ) ??
+              status.models.find((m) =>
                 m.name.toLowerCase().startsWith('producer-pro')
               ) ??
               status.models.find((m) =>
