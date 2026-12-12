@@ -41,7 +41,7 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     for (const btn of btns) {
       const txt = (btn.innerText || btn.textContent || '').trim().toLowerCase();
       if (!txt) continue;
-      if (patterns.some((p) => txt === p)) {
+      if (patterns.some((p) => txt === p || txt.startsWith(p))) {
         btn.click();
         return true;
       }
