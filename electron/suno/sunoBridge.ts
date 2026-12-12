@@ -43,7 +43,7 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     for (const btn of btns) {
       const txt = (btn.innerText || btn.textContent || '').trim().toLowerCase();
       if (!txt) continue;
-      if (patterns.some((p) => txt === p || txt.startsWith(p))) {
+      if (patterns.some((p) => txt === p || txt.includes(p))) {
         btn.click();
         return true;
       }
@@ -231,20 +231,21 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
 
   function runWithRetry(attempt) {
     if (window.__peSunoRunId !== runId) return;
-    const hasFields = document.querySelectorAll('textarea, input').length > 0;
-    if (!hasFields && attempt < 12) {
+    const clickedCustom = clickButtonByText(['custom']);
+    if (!clickedCustom && attempt < 12) {
       setTimeout(function() { runWithRetry(attempt + 1); }, 350);
       return;
     }
-    clickButtonByText(['custom']);
     setTimeout(function() {
       if (window.__peSunoRunId !== runId) return;
       const count = applyFields();
       renderHud(count);
-    }, 350);
+    }, 450);
   }
 
-  runWithRetry(0);
+  setTimeout(function() {
+    runWithRetry(0);
+  }, 500);
 })();`;
 }
 
