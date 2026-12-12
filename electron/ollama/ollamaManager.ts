@@ -39,7 +39,7 @@ async function checkBinaryInPath(): Promise<string | null> {
 
   const cmd = process.platform === 'win32' ? 'where.exe' : 'which';
   return new Promise((resolve) => {
-    execFile(cmd, ['ollama'], { timeout: 2000 }, (err, stdout) => {
+    execFile(cmd, ['ollama'], { timeout: 2000, windowsHide: true }, (err, stdout) => {
       if (err || !stdout) return resolve(null);
       const firstLine = stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean);
       resolve(firstLine || null);
@@ -221,7 +221,7 @@ export class OllamaManager {
       execFile(
         binary,
         ['create', 'producer-pro', '-f', tmpFile],
-        { timeout: 60_000 },
+        { timeout: 60_000, windowsHide: true },
         async (err, _stdout, stderr) => {
           await fs.promises.unlink(tmpFile).catch(() => {});
           if (err) {

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
+import { closeSplashWindow, createSplashWindow, updateSplashProgress } from './splash';
 import {
   executeAbletonChatPlan,
   getAbletonStatus,
@@ -23,6 +24,10 @@ let mainWindow: BrowserWindow | null = null;
 
 function createWindow() {
   const preloadPath = path.join(__dirname, 'preload.cjs');
+  const splashStartedAt = Date.now();
+  createSplashWindow();
+  updateSplashProgress(20, 'Inizializzazione Studio Rack...');
+
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -33,12 +38,42 @@ function createWindow() {
     frame: false,
     titleBarStyle: 'hidden',
     autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+
+  setTimeout(() => updateSplashProgress(48, 'Caricamento Catalogo & Producer DNA...'), 280);
+  void ollamaManager.getStatus().then((status) => {
+    updateSplashProgress(
+      78,
+      status.running ? 'Motore AI Locale connesso (Ollama)' : 'Avvio ambiente Studio & Sound Engineer...'
+    );
+  }).catch(() => {
+    updateSplashProgress(78, 'Avvio ambiente Studio & Sound Engineer...');
+  });
+
+  let revealed = false;
+  const revealMainWindow = () => {
+    if (revealed || !mainWindow || mainWindow.isDestroyed()) return;
+    revealed = true;
+    updateSplashProgress(100, 'Studio Pronto');
+    const elapsed = Date.now() - splashStartedAt;
+    const remaining = Math.max(0, 1250 - elapsed);
+    setTimeout(() => {
+      closeSplashWindow();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    }, remaining);
+  };
+
+  mainWindow.once('ready-to-show', revealMainWindow);
+  setTimeout(revealMainWindow, 5000);
 
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -51,6 +86,7 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
+    closeSplashWindow();
     mainWindow = null;
   });
 }
