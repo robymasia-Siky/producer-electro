@@ -227,13 +227,20 @@ function buildAutofillScript(payload: SunoBridgePayload): string {
     document.body.appendChild(hud);
   }
 
-  setTimeout(function() {
+  function runWithRetry(attempt) {
+    const hasFields = document.querySelectorAll('textarea, input').length > 0;
+    if (!hasFields && attempt < 15) {
+      setTimeout(function() { runWithRetry(attempt + 1); }, 400);
+      return;
+    }
     clickButtonByText(['custom']);
     setTimeout(function() {
       const count = applyFields();
       renderHud(count);
-    }, 350);
-  }, 600);
+    }, 450);
+  }
+
+  runWithRetry(0);
 })();`;
 }
 
@@ -248,7 +255,7 @@ export async function openSunoBridge(
     sunoWindow.show();
     sunoWindow.focus();
     const currentUrl = sunoWindow.webContents.getURL();
-    if (!currentUrl.includes('suno.com')) {
+    if (!currentUrl.includes('suno.com/create')) {
       await sunoWindow.loadURL(targetUrl);
     } else {
       await sunoWindow.webContents.executeJavaScript(buildAutofillScript(payload)).catch(() => {});
@@ -276,7 +283,7 @@ export async function openSunoBridge(
     sunoWindow = null;
   });
 
-  sunoWindow.webContents.on('did-finish-load', () => {
+  const injectIfCreate = () => {
     if (!sunoWindow || sunoWindow.isDestroyed() || !pendingPayload) return;
     const url = sunoWindow.webContents.getURL();
     if (url.includes('suno.com/create')) {
@@ -284,7 +291,10 @@ export async function openSunoBridge(
         .executeJavaScript(buildAutofillScript(pendingPayload))
         .catch(() => {});
     }
-  });
+  };
+
+  sunoWindow.webContents.on('did-finish-load', injectIfCreate);
+  sunoWindow.webContents.on('did-navigate-in-page', injectIfCreate);
 
   await sunoWindow.loadURL(targetUrl);
   return { opened: true, url: targetUrl };
