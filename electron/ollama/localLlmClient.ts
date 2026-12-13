@@ -133,9 +133,9 @@ export class LocalLlmClient {
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
           options: {
-            temperature: Math.min(1.04, Math.max(0.88, 0.9 + (config.sunoSettings?.weirdness ?? 25) / 500)),
-            top_p: 0.95,
-            repeat_penalty: 1.24,
+            temperature: 0.68,
+            top_p: 0.9,
+            repeat_penalty: 1.15,
             seed: Math.floor(Math.random() * 1_000_000),
             num_predict: 1400,
           },

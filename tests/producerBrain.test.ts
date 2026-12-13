@@ -6,6 +6,7 @@ import {
   buildEpReleasePack,
   buildSmartInstrumentSelection,
   buildSunoExtendPrompt,
+  enforceMandatoryPromptFields,
   fitToCharBudget,
   formatDurationMmSs,
   getEffectiveDurationSec,
@@ -350,4 +351,14 @@ test('Instrumental arrangement keeps 100% of cue lines in [square brackets] so S
     .map((l) => l.trim())
     .filter(Boolean);
   assert.ok(repairedLines.every((l) => l.startsWith('[') && l.endsWith(']')));
+});
+
+test('enforceMandatoryPromptFields strips hallucinated wrong genres and preserves selected genre', () => {
+  const cfg = makeConfig({ subGenre: 'Dub Techno', bpm: 120, key: 'C minor' });
+  const repaired = enforceMandatoryPromptFields(
+    'Peak-Time / Driving Techno, 120 BPM, C minor, warm analog chords',
+    cfg
+  );
+  assert.ok(repaired.includes('Dub Techno'));
+  assert.ok(!repaired.includes('Peak-Time / Driving Techno'));
 });

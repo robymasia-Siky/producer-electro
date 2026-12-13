@@ -810,10 +810,27 @@ export function enforceMandatoryPromptFields(
     }
   }
 
+  const allowedGenres = new Set<string>([config.subGenre.toLowerCase()]);
+  if (blended) {
+    allowedGenres.add(config.blend.secondarySubGenre.toLowerCase());
+  }
+  const otherGenreNames = Object.keys(GENRE_DATABASE)
+    .map((g) => g.toLowerCase())
+    .filter((g) => !allowedGenres.has(g));
+
   const llmParts = llmStylePrompt
     .split(',')
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((part) => {
+      const partLower = part.toLowerCase();
+      return !otherGenreNames.some(
+        (other) =>
+          partLower === other ||
+          partLower.startsWith(`${other} `) ||
+          partLower.endsWith(` ${other}`)
+      );
+    });
 
   const mergedParts = [...missingSpine, ...llmParts];
 
