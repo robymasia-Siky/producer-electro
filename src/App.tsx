@@ -383,7 +383,8 @@ export default function App() {
     return res;
   }, [config, learnedExamples, ollamaStatus, refreshOllamaStatus]);
 
-  const handleGenerate = useCallback(async () => {
+  const handleGenerate = useCallback(async (overrideConfig?: ProducerConfig) => {
+    const target = overrideConfig ?? config;
     setIsGenerating(true);
     setCurrentVote(null);
     setCloudShareState('idle');
@@ -391,26 +392,26 @@ export default function App() {
     try {
       let nextResult: GeneratedPromptResult;
       if (
-        config.generationMode === 'ollama' &&
+        target.generationMode === 'ollama' &&
         window.electronAPI?.generatePrompt
       ) {
-        const relevantGold = findRelevantGoldExamples(config, learnedExamples, 2);
+        const relevantGold = findRelevantGoldExamples(target, learnedExamples, 2);
         nextResult = (await window.electronAPI.generatePrompt({
-          config,
+          config: target,
           goldExamples: relevantGold,
         })) as GeneratedPromptResult;
       } else {
-        nextResult = buildDeterministicPrompt(config);
+        nextResult = buildDeterministicPrompt(target);
       }
 
       setResult(nextResult);
-      const q = analyzePromptQuality(config, nextResult);
+      const q = analyzePromptQuality(target, nextResult);
       const entry: HistoryEntry = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        title: config.blend.enabled
-          ? `${config.subGenre} × ${config.blend.secondarySubGenre}`
-          : config.subGenre,
-        config: structuredClone(config),
+        title: target.blend.enabled
+          ? `${target.subGenre} × ${target.blend.secondarySubGenre}`
+          : target.subGenre,
+        config: structuredClone(target),
         result: nextResult,
         quality: q,
         starred: false,
@@ -666,8 +667,7 @@ export default function App() {
                 return next;
               }}
               onTriggerGenerate={(overrideCfg) => {
-                const target = overrideCfg ?? config;
-                setResult(buildDeterministicPrompt(target));
+                void handleGenerate(overrideCfg);
               }}
             />
 

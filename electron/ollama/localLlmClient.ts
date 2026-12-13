@@ -781,7 +781,7 @@ export class LocalLlmClient {
       const memoryBlock = buildEvolvingMemoryBlock(engineerLessons, config);
 
       const hasActionVerb =
-        /\b(crea|fai|fammi|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|produci|scrivi|inventa|seleziona|scegli|build|create|add|make|set|generate|send)(mi|ci|lo|la|li|le|ne)?\b/i.test(
+        /\b(crea|fai|fammi|fammelo|dammi|voglio|vorrei|puoi|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|produci|scrivi|inventa|seleziona|scegli|build|create|add|make|set|generate|send|give)(mi|ci|lo|la|li|le|ne)?\b/i.test(
           lastUser
         );
       const wantsAbleton =
@@ -872,7 +872,7 @@ ${memoryBlock}
 
 Return ONLY valid JSON:
 {
-  "reply": "string (clear producer response summarizing what you configured and generated)",
+  "reply": "string (1-2 short sentences confirming what you configured on the Rack and that the prompt has been sent to the Output Console — NEVER write the full Suno Style Prompt or Lyrics inside reply!)",
   "rackPatch": {
     "subGenre": "optional exact subgenre",
     "bpm": 128,
@@ -929,6 +929,21 @@ If the user is only asking a question without asking to change settings or build
       const parsed = extractJsonFromLlmText(rawText);
 
       if (!parsed) {
+        if (wantsGenerateIntent) {
+          const fallbackPatch: ProducerChatResult['rackPatch'] = {
+            selectedInstruments: buildSmartInstrumentSelection(config),
+            introStyle: 'auto',
+          };
+          if (!config.concept.trim()) {
+            const spec = GENRE_DATABASE[config.subGenre];
+            fallbackPatch.concept = `${config.subGenre} late-night studio session with ${spec.soundDesignDNA}`;
+          }
+          return {
+            reply: `Ho configurato strumenti, tema e apertura su ${config.subGenre} (${config.bpm} BPM) e ho inviato il prompt al generatore sulla destra.`,
+            rackPatch: fallbackPatch,
+            generatePrompt: true,
+          };
+        }
         return {
           reply: rawText.trim() || `Richiesta ricevuta ("${lastUser.slice(0, 60)}"), ma il modello non ha restituito JSON valido.`,
         };
