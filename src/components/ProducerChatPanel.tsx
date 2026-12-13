@@ -51,6 +51,7 @@ interface ChatUiMessage {
 
 interface ProducerChatPanelProps {
   config: ProducerConfig;
+  latestWav?: { filePath: string; trackTitle: string } | null;
   onApplyRackPatch: (patch: Partial<ProducerConfig>) => ProducerConfig;
   onTriggerGenerate: (overrideConfig?: ProducerConfig) => void;
 }
@@ -73,6 +74,7 @@ const NEURAL_VOICES = [
 
 export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
   config,
+  latestWav,
   onApplyRackPatch,
   onTriggerGenerate,
 }) => {
@@ -222,6 +224,24 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
       if (res.generatePrompt) {
         onTriggerGenerate(updatedConfig);
         actions.push('Prompt Suno generato');
+      }
+
+      const wantsWavTransfer =
+        Boolean(latestWav?.filePath) &&
+        /(ableton|daw|trasfer|import|lavorac|elabora)/i.test(text) &&
+        /(wav|audio|acestep|ace-step|traccia generat|file generat|brano generat)/i.test(text);
+
+      if (wantsWavTransfer && latestWav && window.electronAPI?.importAceStepWavToAbleton) {
+        const importRes = await window.electronAPI.importAceStepWavToAbleton({
+          filePath: latestWav.filePath,
+          trackTitle: latestWav.trackTitle,
+          config: updatedConfig,
+          includeCompanionMidi: !(res.abletonTracks && res.abletonTracks.length > 0),
+          includeNativeMixChain: true,
+        });
+        if (importRes.ok) {
+          actions.push(`WAV in Ableton (+${importRes.devicesLoaded} device)`);
+        }
       }
 
       const assistantId = `a-${Date.now()}`;

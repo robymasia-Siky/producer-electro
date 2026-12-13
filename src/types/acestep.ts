@@ -1,4 +1,12 @@
-export type AceStepTaskType = 'text2music' | 'cover' | 'repaint' | 'lego';
+export type AceStepTaskType =
+  | 'text2music'
+  | 'cover'
+  | 'repaint'
+  | 'lego'
+  | 'extract'
+  | 'complete';
+
+export type AceStepSolver = 'euler' | 'dpm3m' | 'sde' | 'stork4';
 
 export type AceStepLegoTrack =
   | 'vocals'
@@ -44,7 +52,10 @@ export interface AceStepGeneratePayload {
   vocalLanguage?: string;
   useLm?: boolean;
   inferenceSteps?: number;
+  solver?: AceStepSolver;
+  coverNoFsq?: boolean;
   srcAudioPath?: string;
+  refAudioPath?: string;
   audioCoverStrength?: number;
   coverNoiseStrength?: number;
   repaintingStart?: number;

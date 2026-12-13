@@ -36,6 +36,7 @@ export interface ElectronAPI {
   installAbletonScript: () => Promise<unknown>;
   setAbletonPlayback: (playing: boolean) => Promise<unknown>;
   executeAbletonChatPlan: (payload: unknown) => Promise<unknown>;
+  importAceStepWavToAbleton: (payload: unknown) => Promise<unknown>;
   chatWithProducer: (payload: unknown) => Promise<unknown>;
   speakNeuralVoice: (payload: { text: string; voice?: string }) => Promise<unknown>;
   getAceStepStatus: () => Promise<unknown>;
@@ -48,6 +49,7 @@ export interface ElectronAPI {
   pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
   pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
+  saveAceStepWavAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
   onAceStepProgress: (listener: (ev: { scope: string; pct: number; message: string }) => void) => () => void;
 }
 
@@ -80,6 +82,7 @@ const api: ElectronAPI = {
   installAbletonScript: () => ipcRenderer.invoke('ableton:install-script'),
   setAbletonPlayback: (playing) => ipcRenderer.invoke('ableton:play', playing),
   executeAbletonChatPlan: (payload) => ipcRenderer.invoke('ableton:execute-chat', payload),
+  importAceStepWavToAbleton: (payload) => ipcRenderer.invoke('ableton:import-wav', payload),
   chatWithProducer: (payload) => ipcRenderer.invoke('ollama:chat', payload),
   speakNeuralVoice: (payload) => ipcRenderer.invoke('tts:speak', payload),
   getAceStepStatus: () => ipcRenderer.invoke('acestep:status'),
@@ -92,6 +95,7 @@ const api: ElectronAPI = {
   pickAceStepAudio: () => ipcRenderer.invoke('acestep:pick-audio'),
   pickAceStepOutputDir: () => ipcRenderer.invoke('acestep:pick-output-dir'),
   openAceStepOutputDir: (filePath) => ipcRenderer.invoke('acestep:open-output-dir', filePath),
+  saveAceStepWavAs: (sourcePath) => ipcRenderer.invoke('acestep:save-wav-as', sourcePath),
   onAceStepProgress: (listener) => {
     const handler = (_event: unknown, ev: { scope: string; pct: number; message: string }) => listener(ev);
     ipcRenderer.on('acestep:progress', handler);

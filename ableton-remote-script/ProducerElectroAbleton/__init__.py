@@ -178,6 +178,43 @@ class ProducerElectroAbleton(ControlSurface):
                 slot.clip.name = str(params["name"])
             return {"status": "success", "result": {"track_index": tr_idx, "clip_index": clip_idx}}
 
+        if cmd_type == "create_audio_clip":
+            tr_idx = int(params.get("track_index", 0))
+            clip_idx = int(params.get("clip_index", 0))
+            file_path = str(params.get("file_path", "")).strip()
+            slot = song.tracks[tr_idx].clip_slots[clip_idx]
+            if slot.has_clip:
+                slot.delete_clip()
+            slot.create_audio_clip(file_path)
+            if slot.has_clip and params.get("name"):
+                slot.clip.name = str(params["name"])
+            if slot.has_clip and params.get("warping") is not None:
+                slot.clip.warping = bool(params["warping"])
+            return {
+                "status": "success",
+                "result": {
+                    "track_index": tr_idx,
+                    "clip_index": clip_idx,
+                    "loaded": bool(slot.has_clip),
+                },
+            }
+
+        if cmd_type == "set_device_parameter":
+            target = params.get("track_index", 0)
+            device_hint = str(params.get("device_name", "")).lower()
+            param_hint = str(params.get("parameter_name", "")).lower()
+            norm = max(0.0, min(1.0, float(params.get("value", 0.5))))
+            is_master = str(target).lower() == "master"
+            track = song.master_track if is_master else song.tracks[int(target)]
+            for dev in track.devices:
+                if device_hint and device_hint not in dev.name.lower():
+                    continue
+                for p in dev.parameters:
+                    if param_hint in p.name.lower():
+                        p.value = p.min + norm * (p.max - p.min)
+                        return {"status": "success", "result": {"parameter": p.name, "value": p.value}}
+            return {"status": "error", "message": "Parameter not found: %s.%s" % (device_hint, param_hint)}
+
         if cmd_type == "add_notes_to_clip":
             tr_idx = int(params.get("track_index", 0))
             clip_idx = int(params.get("clip_index", 0))

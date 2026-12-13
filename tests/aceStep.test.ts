@@ -84,6 +84,55 @@ test('buildAceStepRequestBody builds valid payloads for text2music, cover, repai
   assert.equal(cover.task_type, 'cover');
   assert.equal(cover.audio_cover_strength, 0.8);
   assert.equal(cover.cover_noise_strength, 0.15);
+
+  const coverNoFsq = buildAceStepRequestBody(
+    {
+      taskType: 'cover',
+      coverNoFsq: true,
+      solver: 'dpm3m',
+      caption: 'Remix',
+      lyrics: '',
+      trackTitle: 'NoFSQ',
+      bpm: 130,
+      durationSec: 45,
+      srcAudioPath: 'orig.wav',
+    },
+    models
+  );
+  assert.equal(coverNoFsq.task_type, 'cover-nofsq');
+  assert.equal(coverNoFsq.solver, 'dpm3m');
+
+  const extract = buildAceStepRequestBody(
+    {
+      taskType: 'extract',
+      legoTrack: 'vocals',
+      caption: '',
+      lyrics: '',
+      trackTitle: 'Vox Extract',
+      bpm: 124,
+      durationSec: 60,
+      srcAudioPath: 'full.wav',
+    },
+    models
+  );
+  assert.equal(extract.task_type, 'extract');
+  assert.equal(extract.synth_model, 'acestep-v15-base-Q5_K_M.gguf');
+  assert.equal(extract.track, 'vocals');
+
+  const complete = buildAceStepRequestBody(
+    {
+      taskType: 'complete',
+      caption: 'Extended club outro',
+      lyrics: '',
+      trackTitle: 'Outro Complete',
+      bpm: 126,
+      durationSec: 90,
+      srcAudioPath: 'part.wav',
+    },
+    models
+  );
+  assert.equal(complete.task_type, 'complete');
+  assert.equal(complete.synth_model, 'acestep-v15-base-Q5_K_M.gguf');
 });
 
 test('extractAudioFromMultipartMixed extracts exact binary WAV payload from ace-server multipart response', () => {

@@ -423,6 +423,129 @@ export async function executeAbletonChatPlan(
   return { ok: true, tracksCreated, clipsCreated, devicesLoaded, automationsCreated };
 }
 
+export async function importAceStepWavToAbleton(
+  payload: {
+    filePath: string;
+    trackTitle: string;
+    config: ProducerConfig;
+    includeCompanionMidi?: boolean;
+    includeNativeMixChain?: boolean;
+  },
+  host = '127.0.0.1',
+  port = 9877
+): Promise<{
+  ok: boolean;
+  audioTrackIndex?: number;
+  clipLoaded?: boolean;
+  tracksCreated: number;
+  devicesLoaded: number;
+  needsScriptUpdate?: boolean;
+  error?: string;
+}> {
+  const tempoRes = await sendAbletonCommand('set_tempo', { tempo: payload.config.bpm }, host, port);
+  if (tempoRes.status !== 'success') {
+    return {
+      ok: false,
+      tracksCreated: 0,
+      devicesLoaded: 0,
+      error: tempoRes.message || 'Ableton Live non connesso sulla porta 9877.',
+    };
+  }
+
+  let tracksCreated = 0;
+  let devicesLoaded = 0;
+
+  const trackName = `WAV - ${(payload.trackTitle || 'ACE-Step Audio').slice(0, 32)}`;
+  const trRes = await sendAbletonCommand<{ index: number }>(
+    'create_audio_track',
+    { index: -1, name: trackName },
+    host,
+    port
+  );
+  if (trRes.status !== 'success' || !trRes.result) {
+    return {
+      ok: false,
+      tracksCreated: 0,
+      devicesLoaded: 0,
+      error: trRes.message || 'Impossibile creare la traccia Audio in Ableton.',
+    };
+  }
+
+  tracksCreated++;
+  const audioIdx = trRes.result.index;
+
+  const clipRes = await sendAbletonCommand<{ loaded?: boolean }>(
+    'create_audio_clip',
+    {
+      track_index: audioIdx,
+      clip_index: 0,
+      file_path: payload.filePath,
+      name: payload.trackTitle || 'ACE-Step WAV',
+      warping: true,
+    },
+    host,
+    port
+  );
+
+  if (clipRes.status !== 'success') {
+    const isUnknown = (clipRes.message || '').toLowerCase().includes('unknown command');
+    return {
+      ok: false,
+      audioTrackIndex: audioIdx,
+      tracksCreated,
+      devicesLoaded,
+      needsScriptUpdate: isUnknown,
+      error: isUnknown
+        ? 'Aggiorna il Remote Script da "5. Ableton Live → Installa Remote Script" per supportare importazione diretta WAV.'
+        : clipRes.message || 'Impossibile caricare la clip WAV su Ableton.',
+    };
+  }
+
+  if (payload.includeNativeMixChain !== false) {
+    const trackFx = mapMixStateToNativeAbletonTrackFx(payload.config.mixMastering);
+    const fxList = Array.from(new Set(['Utility', 'EQ Eight', ...trackFx]));
+    for (const fxName of fxList) {
+      const devRes = await sendAbletonCommand<{ loaded: boolean }>(
+        'load_device_by_name',
+        { track_index: audioIdx, device_name: fxName },
+        host,
+        port
+      );
+      if (devRes.status === 'success' && devRes.result?.loaded) devicesLoaded++;
+    }
+
+    const masterChain = mapMixStateToNativeAbletonMasterChain(payload.config.mixMastering);
+    for (const devName of masterChain) {
+      const devRes = await sendAbletonCommand<{ loaded: boolean }>(
+        'load_device_by_name',
+        { track_index: 'master', device_name: devName },
+        host,
+        port
+      );
+      if (devRes.status === 'success' && devRes.result?.loaded) devicesLoaded++;
+    }
+  }
+
+  if (payload.includeCompanionMidi) {
+    const syncRes = await syncProjectToAbleton(
+      payload.config,
+      { includeMidi: true, includeNativeMixChain: Boolean(payload.includeNativeMixChain) },
+      host,
+      port
+    );
+    tracksCreated += syncRes.tracksCreated;
+    devicesLoaded += syncRes.devicesLoaded;
+  }
+
+  return {
+    ok: true,
+    audioTrackIndex: audioIdx,
+    clipLoaded: Boolean(clipRes.result?.loaded),
+    tracksCreated,
+    devicesLoaded,
+  };
+}
+
 export async function installAbletonRemoteScript(
   sourceDir: string
 ): Promise<{ ok: boolean; installedPaths: string[]; error?: string }> {

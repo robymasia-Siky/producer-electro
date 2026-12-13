@@ -92,8 +92,24 @@ export class AceStepManager {
     return path.join(this.getBaseDir(), 'models');
   }
 
+  private getSettingsFile(): string {
+    return path.join(this.getBaseDir(), 'settings.json');
+  }
+
   getOutputDir(): string {
     if (this.customOutputDir) return this.customOutputDir;
+    try {
+      const settingsPath = this.getSettingsFile();
+      if (fs.existsSync(settingsPath)) {
+        const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as { outputDir?: string };
+        if (parsed.outputDir && typeof parsed.outputDir === 'string') {
+          this.customOutputDir = parsed.outputDir;
+          return parsed.outputDir;
+        }
+      }
+    } catch {
+      // ignore corrupted settings file
+    }
     try {
       return path.join(app.getPath('documents'), 'Producer Electro', 'ACE-Step Output');
     } catch {
@@ -103,6 +119,16 @@ export class AceStepManager {
 
   setOutputDir(dirPath: string): void {
     this.customOutputDir = dirPath;
+    try {
+      fs.mkdirSync(this.getBaseDir(), { recursive: true });
+      fs.writeFileSync(
+        this.getSettingsFile(),
+        JSON.stringify({ outputDir: dirPath }, null, 2),
+        'utf8'
+      );
+    } catch {
+      // ignore settings write error
+    }
   }
 
   get endpoint(): string {
@@ -373,11 +399,16 @@ export class AceStepManager {
         };
       }
 
-      if (payload.taskType === 'lego' && !status.models.hasBaseModel) {
+      if (
+        (payload.taskType === 'lego' ||
+          payload.taskType === 'extract' ||
+          payload.taskType === 'complete') &&
+        !status.models.hasBaseModel
+      ) {
         return {
           ok: false,
           taskType: payload.taskType,
-          error: 'Il task Lego richiede il modello Base (acestep-v15-base-Q5_K_M.gguf). Scaricalo dal pannello ACE-Step.',
+          error: `Il task "${payload.taskType}" richiede il modello Base (acestep-v15-base-Q5_K_M.gguf). Scaricalo dal pannello ACE-Step.`,
         };
       }
 
@@ -428,20 +459,35 @@ export class AceStepManager {
 
       onProgress?.({ scope: 'generate', pct: 45, message: `Invio task ${payload.taskType} a ace-server...` });
 
+      const hasSrcAudio = Boolean(
+        payload.taskType !== 'text2music' &&
+        payload.srcAudioPath &&
+        fs.existsSync(payload.srcAudioPath)
+      );
+      const hasRefAudio = Boolean(payload.refAudioPath && fs.existsSync(payload.refAudioPath));
+
       let synthSubmit: Response;
-      if (payload.taskType === 'text2music') {
+      if (!hasSrcAudio && !hasRefAudio) {
         synthSubmit = await fetch(`${this.endpoint}/synth`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(requestObj),
         });
       } else {
-        const audioBytes = await fs.promises.readFile(payload.srcAudioPath!);
-        const ext = path.extname(payload.srcAudioPath!).toLowerCase();
-        const mime = ext === '.mp3' ? 'audio/mpeg' : 'audio/wav';
         const form = new FormData();
         form.append('request', JSON.stringify(requestObj));
-        form.append('audio', new Blob([audioBytes], { type: mime }), path.basename(payload.srcAudioPath!));
+        if (hasSrcAudio && payload.srcAudioPath) {
+          const audioBytes = await fs.promises.readFile(payload.srcAudioPath);
+          const ext = path.extname(payload.srcAudioPath).toLowerCase();
+          const mime = ext === '.mp3' ? 'audio/mpeg' : 'audio/wav';
+          form.append('audio', new Blob([audioBytes], { type: mime }), path.basename(payload.srcAudioPath));
+        }
+        if (hasRefAudio && payload.refAudioPath) {
+          const refBytes = await fs.promises.readFile(payload.refAudioPath);
+          const ext = path.extname(payload.refAudioPath).toLowerCase();
+          const mime = ext === '.mp3' ? 'audio/mpeg' : 'audio/wav';
+          form.append('ref_audio', new Blob([refBytes], { type: mime }), path.basename(payload.refAudioPath));
+        }
         synthSubmit = await fetch(`${this.endpoint}/synth`, {
           method: 'POST',
           body: form,

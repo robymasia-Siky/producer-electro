@@ -27,7 +27,10 @@ export function buildAceStepRequestBody(
   const baseModel = availableDitModels.find((m) => m.toLowerCase().includes('base'));
   const turboModel = availableDitModels.find((m) => m.toLowerCase().includes('turbo'));
 
-  const needsBase = payload.taskType === 'lego';
+  const needsBase =
+    payload.taskType === 'lego' ||
+    payload.taskType === 'extract' ||
+    payload.taskType === 'complete';
   const synthModel = needsBase
     ? baseModel || turboModel || ''
     : turboModel || baseModel || '';
@@ -40,9 +43,11 @@ export function buildAceStepRequestBody(
         : 8;
 
   const shift = needsBase || synthModel.toLowerCase().includes('base') ? 1.0 : 3.0;
+  const wireTaskType =
+    payload.taskType === 'cover' && payload.coverNoFsq ? 'cover-nofsq' : payload.taskType;
 
   const req: Record<string, unknown> = {
-    task_type: payload.taskType,
+    task_type: wireTaskType,
     caption: payload.caption.trim(),
     lyrics: payload.lyrics.trim(),
     bpm: payload.bpm > 0 ? Math.round(payload.bpm) : 0,
@@ -51,6 +56,7 @@ export function buildAceStepRequestBody(
     output_format: 'wav16',
     inference_steps: inferenceSteps,
     shift,
+    solver: payload.solver || 'euler',
     synth_batch_size: 1,
     lm_batch_size: 1,
   };
@@ -68,7 +74,7 @@ export function buildAceStepRequestBody(
   } else if (payload.taskType === 'repaint') {
     req.repainting_start = payload.repaintingStart ?? 0;
     req.repainting_end = payload.repaintingEnd ?? 30;
-  } else if (payload.taskType === 'lego') {
+  } else if (payload.taskType === 'lego' || payload.taskType === 'extract') {
     req.track = payload.legoTrack ?? 'synth';
   }
 
@@ -91,10 +97,9 @@ export function extractAudioFromMultipartMixed(
   while (pos !== -1) {
     const afterDelim = pos + delim.length;
     if (bodyBuffer.subarray(afterDelim, afterDelim + 2).equals(Buffer.from('--'))) {
-      break; // closing boundary
+      break;
     }
 
-    // Skip optional CRLF or LF after boundary
     let headerStart = afterDelim;
     if (bodyBuffer[headerStart] === 13 && bodyBuffer[headerStart + 1] === 10) {
       headerStart += 2;
@@ -115,7 +120,6 @@ export function extractAudioFromMultipartMixed(
     const nextBoundary = bodyBuffer.indexOf(delim, dataStart);
     if (nextBoundary === -1) break;
 
-    // Trim trailing CRLF or LF before the next boundary
     let dataEnd = nextBoundary;
     if (bodyBuffer[dataEnd - 2] === 13 && bodyBuffer[dataEnd - 1] === 10) {
       dataEnd -= 2;

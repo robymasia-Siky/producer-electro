@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AudioLines,
   AudioWaveform,
   CheckCircle2,
   Cpu,
@@ -10,8 +11,11 @@ import {
   Loader2,
   Music,
   Play,
+  PlusSquare,
   RefreshCw,
+  Save,
   Scissors,
+  Sliders,
   Sparkles,
   Square,
   Wand2,
@@ -23,6 +27,7 @@ import type {
   AceStepGenerateResult,
   AceStepLegoTrack,
   AceStepProgressEvent,
+  AceStepSolver,
   AceStepStatus,
   AceStepTaskType,
 } from '../types/acestep.ts';
@@ -30,12 +35,14 @@ import type {
 interface AceStepRackProps {
   config: ProducerConfig;
   result: GeneratedPromptResult | null;
+  onWavGenerated?: (info: { filePath: string; trackTitle: string }) => void;
 }
 
 const TASK_MODES: {
   id: AceStepTaskType;
   label: string;
   desc: string;
+  needsBase?: boolean;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   {
@@ -46,21 +53,36 @@ const TASK_MODES: {
   },
   {
     id: 'cover',
-    label: 'Cover / Style',
+    label: 'Cover / Remix',
     desc: 'Trasforma un brano esistente in un nuovo stile',
     icon: Sparkles,
   },
   {
     id: 'repaint',
     label: 'Repaint',
-    desc: 'Rigenera solo una sezione (es. da 30s a 60s)',
+    desc: 'Rigenera solo una sezione temporale (es. 30s-60s)',
     icon: Scissors,
   },
   {
     id: 'lego',
     label: 'Lego Stem',
-    desc: 'Aggiungi o isola una traccia strumento su base audio',
+    desc: 'Aggiungi uno strumento (Base model) su una base audio',
+    needsBase: true,
     icon: Layers,
+  },
+  {
+    id: 'extract',
+    label: 'Extract Stem',
+    desc: 'Estrai voce, batteria o basso da un brano (Base model)',
+    needsBase: true,
+    icon: Sliders,
+  },
+  {
+    id: 'complete',
+    label: 'Complete / Extend',
+    desc: 'Continua ed estendi un brano esistente (Base model)',
+    needsBase: true,
+    icon: PlusSquare,
   },
 ];
 
@@ -76,10 +98,18 @@ const LEGO_TRACKS: AceStepLegoTrack[] = [
   'fx',
 ];
 
-export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
+const SOLVERS: AceStepSolver[] = ['euler', 'dpm3m', 'sde', 'stork4'];
+
+export const AceStepRack: React.FC<AceStepRackProps> = ({
+  config,
+  result,
+  onWavGenerated,
+}) => {
   const [status, setStatus] = useState<AceStepStatus | null>(null);
   const [taskType, setTaskType] = useState<AceStepTaskType>('text2music');
   const [srcAudioPath, setSrcAudioPath] = useState('');
+  const [refAudioPath, setRefAudioPath] = useState('');
+  const [coverNoFsq, setCoverNoFsq] = useState(false);
   const [audioCoverStrength, setAudioCoverStrength] = useState(0.75);
   const [coverNoiseStrength, setCoverNoiseStrength] = useState(0.2);
   const [repaintStart, setRepaintStart] = useState(30);
@@ -88,8 +118,20 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
   const [durationSec, setDurationSec] = useState(() =>
     Math.min(240, getEffectiveDurationSec(config))
   );
+  const [solver, setSolver] = useState<AceStepSolver>('euler');
+  const [inferenceSteps, setInferenceSteps] = useState<number>(0);
   const [useLm, setUseLm] = useState(false);
-  const [busyAction, setBusyAction] = useState<'generate' | 'download' | 'setup' | 'server' | null>(null);
+
+  // Ableton transfer controls
+  const [autoTransferAbleton, setAutoTransferAbleton] = useState(false);
+  const [includeCompanionMidi, setIncludeCompanionMidi] = useState(true);
+  const [includeNativeMixChain, setIncludeNativeMixChain] = useState(true);
+  const [abletonMsg, setAbletonMsg] = useState<string | null>(null);
+  const [needsScriptUpdate, setNeedsScriptUpdate] = useState(false);
+
+  const [busyAction, setBusyAction] = useState<
+    'generate' | 'download' | 'setup' | 'server' | 'ableton' | null
+  >(null);
   const [progress, setProgress] = useState<AceStepProgressEvent | null>(null);
   const [lastOutput, setLastOutput] = useState<AceStepGenerateResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -191,6 +233,14 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
     }
   };
 
+  const handlePickRefAudio = async () => {
+    if (!window.electronAPI?.pickAceStepAudio) return;
+    const res = await window.electronAPI.pickAceStepAudio();
+    if (!res.canceled && res.filePath) {
+      setRefAudioPath(res.filePath);
+    }
+  };
+
   const handlePickOutputDir = async () => {
     if (!window.electronAPI?.pickAceStepOutputDir) return;
     const res = await window.electronAPI.pickAceStepOutputDir();
@@ -199,6 +249,36 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
     }
   };
 
+  const handleTransferToAbleton = useCallback(
+    async (filePath: string, trackTitle: string) => {
+      if (!window.electronAPI?.importAceStepWavToAbleton) return;
+      setBusyAction('ableton');
+      setAbletonMsg(null);
+      setNeedsScriptUpdate(false);
+      setErrorMsg(null);
+      try {
+        const res = await window.electronAPI.importAceStepWavToAbleton({
+          filePath,
+          trackTitle,
+          config,
+          includeCompanionMidi,
+          includeNativeMixChain,
+        });
+        if (!res.ok) {
+          setErrorMsg(res.error || 'Trasferimento ad Ableton non riuscito.');
+          setNeedsScriptUpdate(Boolean(res.needsScriptUpdate));
+        } else {
+          setAbletonMsg(
+            `Trasferito in Ableton Live! ${res.tracksCreated} tracce create · Clip WAV caricata · ${res.devicesLoaded} strumenti/effetti DAW nativi caricati.`
+          );
+        }
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [config, includeCompanionMidi, includeNativeMixChain]
+  );
+
   const handleGenerate = async () => {
     if (!window.electronAPI?.generateAceStepAudio) {
       setErrorMsg('ACE-Step Locale richiede l’app desktop Electron.');
@@ -206,19 +286,28 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
     }
     setBusyAction('generate');
     setErrorMsg(null);
+    setAbletonMsg(null);
     setProgress({ scope: 'generate', pct: 5, message: 'Inizializzazione generazione WAV locale...' });
     try {
+      const trackTitle = result?.trackTitle || `${config.subGenre} Session`;
       const res = await window.electronAPI.generateAceStepAudio({
         taskType,
-        caption: result?.stylePrompt || `${config.subGenre}, ${config.bpm} BPM, ${config.moods.join(', ')}`,
-        lyrics: config.vocalMode === 'instrumental' ? '' : result?.arrangementAndLyrics || '',
-        trackTitle: result?.trackTitle || `${config.subGenre} Session`,
+        caption:
+          result?.stylePrompt ||
+          `${config.subGenre}, ${config.bpm} BPM, ${config.moods.join(', ')}`,
+        lyrics:
+          config.vocalMode === 'instrumental' ? '' : result?.arrangementAndLyrics || '',
+        trackTitle,
         bpm: config.bpm,
         keyscale: config.key,
         durationSec,
         vocalLanguage: config.primaryLanguage,
         useLm,
+        solver,
+        inferenceSteps: inferenceSteps > 0 ? inferenceSteps : undefined,
+        coverNoFsq,
         srcAudioPath: taskType === 'text2music' ? undefined : srcAudioPath,
+        refAudioPath: refAudioPath || undefined,
         audioCoverStrength,
         coverNoiseStrength,
         repaintingStart: repaintStart,
@@ -230,11 +319,24 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
       setLastOutput(res);
       if (!res.ok) {
         setErrorMsg(res.error || 'Generazione fallita.');
+      } else if (res.filePath) {
+        onWavGenerated?.({ filePath: res.filePath, trackTitle });
+        if (autoTransferAbleton) {
+          await handleTransferToAbleton(res.filePath, trackTitle);
+        }
       }
       await refreshStatus();
     } finally {
       setBusyAction(null);
       setProgress(null);
+    }
+  };
+
+  const handleSaveWavAs = async () => {
+    if (!lastOutput?.filePath || !window.electronAPI?.saveAceStepWavAs) return;
+    const res = await window.electronAPI.saveAceStepWavAs(lastOutput.filePath);
+    if (res.saved && res.filePath) {
+      setAbletonMsg(`Copia WAV esportata in: ${res.filePath}`);
     }
   };
 
@@ -245,6 +347,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
   const hasCore = Boolean(status?.models.hasSynthCore);
   const hasBase = Boolean(status?.models.hasBaseModel);
   const hasLm = Boolean(status && status.models.lm.length > 0);
+  const selectedModeMeta = TASK_MODES.find((m) => m.id === taskType);
 
   return (
     <section className="studio-rack rounded-2xl p-5 space-y-5 border border-emerald-500/25">
@@ -259,7 +362,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
               ACE-Step.cpp — Generatore Audio Locale (GGML C++)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Sintesi 48kHz offline in background (text2music, cover, repaint, lego) su RTX 4060 / CPU → file WAV
+              Tutte le modalità: Text2Music, Cover/Remix, Repaint, Lego, Extract &amp; Complete → WAV + Ableton Live DAW
             </p>
           </div>
         </div>
@@ -322,7 +425,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
                   : 'bg-slate-900 border-slate-700 text-slate-500'
               }`}
             >
-              Base (Lego): {hasBase ? 'OK' : 'Opzionale'}
+              Base (Lego/Extract/Complete): {hasBase ? 'OK' : 'Opzionale'}
             </span>
             <span
               className={`px-2 py-0.5 rounded border ${
@@ -384,7 +487,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-xs cursor-pointer disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
-                + Base per Lego (1.6 GB)
+                + Base per Lego/Extract/Complete (1.6 GB)
               </button>
             )}
 
@@ -402,26 +505,26 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
           </div>
         </div>
 
-        {/* Output folder row */}
+        {/* Output Destination Folder Picker (Persisted) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E2433] text-xs">
-          <div className="flex items-center gap-2 text-slate-400 truncate max-w-full">
+          <div className="flex items-center gap-2 text-slate-300 truncate max-w-full">
             <FolderOpen className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
             <span className="font-mono text-[11px] truncate">
-              Cartella WAV Output: {status?.outputDir || 'Documents/Producer Electro/ACE-Step Output'}
+              Destinazione Download WAV: {status?.outputDir || 'Documents/Producer Electro/ACE-Step Output'}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => void handlePickOutputDir()}
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold cursor-pointer"
             >
-              Cambia Cartella
+              Scegli Destinazione WAV
             </button>
             <button
               type="button"
               onClick={() => void window.electronAPI?.openAceStepOutputDir?.()}
-              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 text-[11px] cursor-pointer"
+              className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] cursor-pointer"
             >
               Apri Cartella
             </button>
@@ -429,12 +532,19 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
         </div>
       </div>
 
-      {/* Task Type Selector */}
+      {/* All 6 ACE-Step Task Buttons */}
       <div className="space-y-2">
-        <label className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
-          Modalità Generazione ACE-Step
-        </label>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="flex items-center justify-between">
+          <label className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+            Tutte le Modalità ACE-Step (Text2Music + Audio-to-Audio + Stem)
+          </label>
+          {selectedModeMeta?.needsBase && !hasBase && (
+            <span className="text-[11px] text-amber-300 font-mono">
+              Richiede Base GGUF (clicca + Base in alto)
+            </span>
+          )}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {TASK_MODES.map((m) => {
             const Icon = m.icon;
             const active = taskType === m.id;
@@ -449,9 +559,16 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
                     : 'bg-[#08090C] border-[#1E2433] text-slate-300 hover:border-slate-600'
                 }`}
               >
-                <div className="flex items-center gap-2 font-bold text-xs">
-                  <Icon className={`h-4 w-4 ${active ? 'text-emerald-300' : 'text-slate-400'}`} />
-                  {m.label}
+                <div className="flex items-center justify-between gap-1 font-bold text-xs">
+                  <span className="flex items-center gap-1.5">
+                    <Icon className={`h-4 w-4 ${active ? 'text-emerald-300' : 'text-slate-400'}`} />
+                    {m.label}
+                  </span>
+                  {m.needsBase && (
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-cyan-300 border border-cyan-500/20">
+                      BASE
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1 leading-snug">{m.desc}</p>
               </button>
@@ -460,14 +577,14 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
         </div>
       </div>
 
-      {/* Audio-to-Audio Parameters */}
-      {taskType !== 'text2music' && (
-        <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Audio-to-Audio Source + Optional Timbre Reference */}
+      <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-4 space-y-3">
+        {taskType !== 'text2music' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1E2433]">
             <div className="flex items-center gap-2 text-xs text-slate-200 truncate">
               <FileAudio className="h-4 w-4 text-cyan-400 shrink-0" />
               <span className="font-mono text-[11px] truncate">
-                {srcAudioPath || 'Nessun file audio sorgente selezionato (WAV / MP3)'}
+                Sorgente ({taskType}): {srcAudioPath || 'Seleziona un file audio WAV / MP3'}
               </span>
             </div>
             <button
@@ -478,9 +595,48 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
               Scegli Audio Sorgente
             </button>
           </div>
+        )}
 
-          {taskType === 'cover' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+        {/* Optional Timbre Reference Audio */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-slate-400 truncate">
+            <FileAudio className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+            <span className="font-mono text-[11px] truncate">
+              Reference Timbrica (opz.): {refAudioPath || 'Nessuna (usa solo prompt)'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {refAudioPath && (
+              <button
+                type="button"
+                onClick={() => setRefAudioPath('')}
+                className="px-2 py-1 rounded bg-slate-900 text-slate-400 hover:text-white text-[11px] cursor-pointer"
+              >
+                Rimuovi
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handlePickRefAudio()}
+              className="px-2.5 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 text-[11px] cursor-pointer"
+            >
+              Scegli Ref Audio
+            </button>
+          </div>
+        </div>
+
+        {taskType === 'cover' && (
+          <div className="space-y-3 pt-2 border-t border-[#1E2433]">
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={coverNoFsq}
+                onChange={(e) => setCoverNoFsq(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>Modalità <code>cover-nofsq</code> (riarrangiamento stilistico più libero senza quantizzazione FSQ)</span>
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <div className="flex justify-between text-xs text-slate-300 mb-1">
                   <span>Cover Strength (Fedeltà struttura)</span>
@@ -512,92 +668,152 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
                 />
               </div>
             </div>
-          )}
-
-          {taskType === 'repaint' && (
-            <div className="grid grid-cols-2 gap-4 pt-1">
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Inizio Repaint (sec)</label>
-                <input
-                  type="number"
-                  min={0}
-                  value={repaintStart}
-                  onChange={(e) => setRepaintStart(Math.max(0, Number(e.target.value)))}
-                  className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-1.5 text-xs text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-300 mb-1">Fine Repaint (sec)</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={repaintEnd}
-                  onChange={(e) => setRepaintEnd(Math.max(repaintStart + 1, Number(e.target.value)))}
-                  className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-1.5 text-xs text-slate-100"
-                />
-              </div>
-            </div>
-          )}
-
-          {taskType === 'lego' && (
-            <div className="space-y-1.5 pt-1">
-              <label className="block text-xs text-slate-300">
-                Traccia / Stem da generare o isolare (`base` model):
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {LEGO_TRACKS.map((trk) => (
-                  <button
-                    key={trk}
-                    type="button"
-                    onClick={() => setLegoTrack(trk)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer ${
-                      legoTrack === trk
-                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                        : 'bg-[#0B0E14] border-[#1E2433] text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {trk}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Duration & Synth Controls */}
-      <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
-        <div>
-          <div className="flex justify-between text-xs text-slate-300 mb-1">
-            <span>Durata Audio</span>
-            <span className="font-mono text-emerald-300">{formatDurationMmSs(durationSec)} ({durationSec}s)</span>
           </div>
-          <input
-            type="range"
-            min={15}
-            max={240}
-            step={5}
-            value={durationSec}
-            onChange={(e) => setDurationSec(Number(e.target.value))}
-            className="w-full accent-emerald-400"
-          />
+        )}
+
+        {taskType === 'repaint' && (
+          <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[#1E2433]">
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Inizio Repaint (sec)</label>
+              <input
+                type="number"
+                min={0}
+                value={repaintStart}
+                onChange={(e) => setRepaintStart(Math.max(0, Number(e.target.value)))}
+                className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-1.5 text-xs text-slate-100"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Fine Repaint (sec)</label>
+              <input
+                type="number"
+                min={1}
+                value={repaintEnd}
+                onChange={(e) => setRepaintEnd(Math.max(repaintStart + 1, Number(e.target.value)))}
+                className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-1.5 text-xs text-slate-100"
+              />
+            </div>
+          </div>
+        )}
+
+        {(taskType === 'lego' || taskType === 'extract') && (
+          <div className="space-y-1.5 pt-2 border-t border-[#1E2433]">
+            <label className="block text-xs text-slate-300">
+              {taskType === 'lego'
+                ? 'Traccia / Stem da aggiungere sopra la base:'
+                : 'Traccia / Stem da estrarre dall’audio:'}
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {LEGO_TRACKS.map((trk) => (
+                <button
+                  key={trk}
+                  type="button"
+                  onClick={() => setLegoTrack(trk)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-mono border cursor-pointer ${
+                    legoTrack === trk
+                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                      : 'bg-[#0B0E14] border-[#1E2433] text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {trk}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Duration, Solver, Steps & Ableton Auto-Workflow */}
+      <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-4 space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-center">
+          <div>
+            <div className="flex justify-between text-xs text-slate-300 mb-1">
+              <span>Durata</span>
+              <span className="font-mono text-emerald-300">{formatDurationMmSs(durationSec)} ({durationSec}s)</span>
+            </div>
+            <input
+              type="range"
+              min={15}
+              max={240}
+              step={5}
+              value={durationSec}
+              onChange={(e) => setDurationSec(Number(e.target.value))}
+              className="w-full accent-emerald-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-mono text-slate-400 mb-1">Solver DiT</label>
+            <select
+              value={solver}
+              onChange={(e) => setSolver(e.target.value as AceStepSolver)}
+              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-2.5 py-1.5 text-xs text-slate-200 font-mono"
+            >
+              {SOLVERS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-mono text-slate-400 mb-1">Inference Steps</label>
+            <select
+              value={inferenceSteps}
+              onChange={(e) => setInferenceSteps(Number(e.target.value))}
+              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-2.5 py-1.5 text-xs text-slate-200 font-mono"
+            >
+              <option value={0}>Auto (8 Turbo / 50 Base)</option>
+              <option value={8}>8 Steps (Fast Turbo)</option>
+              <option value={16}>16 Steps</option>
+              <option value={32}>32 Steps</option>
+              <option value={50}>50 Steps (High Quality Base)</option>
+            </select>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-4 sm:pt-0">
+            <input
+              type="checkbox"
+              checked={useLm}
+              disabled={!hasLm}
+              onChange={(e) => setUseLm(e.target.checked)}
+              className="accent-emerald-400"
+            />
+            <span className={!hasLm ? 'opacity-50' : ''}>Usa 5Hz LM CoT</span>
+          </label>
         </div>
 
-        <div className="text-xs text-slate-400 font-mono space-y-0.5">
-          <div>BPM: <span className="text-slate-200">{config.bpm}</span> · Key: <span className="text-slate-200">{config.key}</span></div>
-          <div className="truncate">Prompt: <span className="text-cyan-300">{result?.trackTitle || config.subGenre}</span></div>
+        {/* Ableton Live DAW Post-Processing Options */}
+        <div className="pt-3 border-t border-[#1E2433] flex flex-wrap gap-4 text-xs text-slate-300">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoTransferAbleton}
+              onChange={(e) => setAutoTransferAbleton(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            <span>Trasferisci automaticamente in Ableton Live dopo la generazione WAV</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeCompanionMidi}
+              onChange={(e) => setIncludeCompanionMidi(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            <span>Crea anche 4 tracce MIDI + strumenti nativi DAW (Drum Rack, Operator, Wavetable, Drift)</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeNativeMixChain}
+              onChange={(e) => setIncludeNativeMixChain(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            <span>Inserisci catena Mix &amp; Master nativa (Utility, EQ Eight, Saturator, Glue, Limiter)</span>
+          </label>
         </div>
-
-        <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={useLm}
-            disabled={!hasLm}
-            onChange={(e) => setUseLm(e.target.checked)}
-            className="accent-emerald-400"
-          />
-          <span className={!hasLm ? 'opacity-50' : ''}>Usa 5Hz LM CoT {hasLm ? '' : '(Non installato)'}</span>
-        </label>
       </div>
 
       {/* Progress & Errors */}
@@ -616,9 +832,24 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
         </div>
       )}
 
+      {abletonMsg && (
+        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/35 px-4 py-2.5 text-xs text-emerald-200">
+          {abletonMsg}
+        </div>
+      )}
+
       {errorMsg && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/35 px-4 py-2.5 text-xs text-rose-200">
-          {errorMsg}
+        <div className="rounded-xl bg-rose-500/10 border border-rose-500/35 px-4 py-2.5 text-xs text-rose-200 flex flex-wrap items-center justify-between gap-2">
+          <span>{errorMsg}</span>
+          {needsScriptUpdate && (
+            <button
+              type="button"
+              onClick={() => void window.electronAPI?.installAbletonScript?.()}
+              className="px-2.5 py-1 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-semibold cursor-pointer"
+            >
+              Aggiorna Remote Script Ableton
+            </button>
+          )}
         </div>
       )}
 
@@ -654,7 +885,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
         )}
       </div>
 
-      {/* Audio Output Player */}
+      {/* Audio Output Player + Ableton DAW Transfer Card */}
       {lastOutput?.ok && audioUrl && (
         <div className="rounded-xl bg-[#08090C] border border-emerald-500/40 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -668,6 +899,30 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
               )}
             </div>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => {
+                  if (lastOutput.filePath) {
+                    void handleTransferToAbleton(
+                      lastOutput.filePath,
+                      result?.trackTitle || config.subGenre
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-gradient-to-r from-amber-500/25 to-emerald-500/25 hover:brightness-110 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+              >
+                <AudioLines className="h-3.5 w-3.5" />
+                Trasferisci WAV in Ableton &amp; Lavora con Strumenti DAW
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveWavAs()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] cursor-pointer"
+              >
+                <Save className="h-3 w-3" />
+                Salva WAV con nome...
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -685,7 +940,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({ config, result }) => {
                 onClick={() => void window.electronAPI?.openAceStepOutputDir?.(lastOutput.filePath)}
                 className="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] cursor-pointer"
               >
-                Mostra WAV nella Cartella
+                Mostra WAV
               </button>
             </div>
           </div>

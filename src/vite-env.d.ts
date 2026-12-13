@@ -126,6 +126,21 @@ export interface ElectronAPI {
     automationsCreated: number;
     error?: string;
   }>;
+  importAceStepWavToAbleton: (payload: {
+    filePath: string;
+    trackTitle: string;
+    config: ProducerConfig;
+    includeCompanionMidi?: boolean;
+    includeNativeMixChain?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    audioTrackIndex?: number;
+    clipLoaded?: boolean;
+    tracksCreated: number;
+    devicesLoaded: number;
+    needsScriptUpdate?: boolean;
+    error?: string;
+  }>;
   chatWithProducer: (payload: {
     messages: Array<{ role: 'user' | 'assistant'; content: string }>;
     config: ProducerConfig;
@@ -174,6 +189,7 @@ export interface ElectronAPI {
   pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
   pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
+  saveAceStepWavAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
   onAceStepProgress: (listener: (ev: AceStepProgressEvent) => void) => () => void;
 }
 

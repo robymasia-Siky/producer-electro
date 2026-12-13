@@ -10,6 +10,7 @@ import { closeSplashWindow, createSplashWindow, updateSplashProgress } from './s
 import {
   executeAbletonChatPlan,
   getAbletonStatus,
+  importAceStepWavToAbleton,
   installAbletonRemoteScript,
   sendAbletonCommand,
   syncProjectToAbleton,
@@ -256,6 +257,19 @@ ipcMain.handle(
     executeAbletonChatPlan(payload.plans, payload.config)
 );
 ipcMain.handle(
+  'ableton:import-wav',
+  (
+    _event,
+    payload: {
+      filePath: string;
+      trackTitle: string;
+      config: ProducerConfig;
+      includeCompanionMidi?: boolean;
+      includeNativeMixChain?: boolean;
+    }
+  ) => importAceStepWavToAbleton(payload)
+);
+ipcMain.handle(
   'ollama:chat',
   (
     _event,
@@ -342,4 +356,14 @@ ipcMain.handle('acestep:open-output-dir', async (_event, filePath?: string) => {
   await fs.mkdir(dir, { recursive: true });
   await shell.openPath(dir);
   return { ok: true, dir };
+});
+ipcMain.handle('acestep:save-wav-as', async (_event, sourcePath: string) => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showSaveDialog(win ?? undefined!, {
+    defaultPath: path.basename(sourcePath),
+    filters: [{ name: 'Waveform Audio (.wav)', extensions: ['wav'] }],
+  });
+  if (res.canceled || !res.filePath) return { saved: false };
+  await fs.copyFile(sourcePath, res.filePath);
+  return { saved: true, filePath: res.filePath };
 });

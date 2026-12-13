@@ -164,6 +164,10 @@ export default function App() {
   );
   const [tapFlash, setTapFlash] = useState(false);
   const tapTimesRef = useRef<number[]>([]);
+  const [lastAceStepWav, setLastAceStepWav] = useState<{
+    filePath: string;
+    trackTitle: string;
+  } | null>(null);
   const autoProAttemptedRef = useRef(false);
   const [proInstallState, setProInstallState] = useState<{
     active: boolean;
@@ -668,6 +672,7 @@ export default function App() {
             {/* Producer AI Command Chat (always visible on first page) */}
             <ProducerChatPanel
               config={config}
+              latestWav={lastAceStepWav}
               onApplyRackPatch={(patch) => {
                 const next = { ...config, ...patch };
                 setConfig(next);
@@ -762,7 +767,11 @@ export default function App() {
             )}
 
             {activeTab === 'acestep' && (
-              <AceStepRack config={config} result={result} />
+              <AceStepRack
+                config={config}
+                result={result}
+                onWavGenerated={setLastAceStepWav}
+              />
             )}
           </div>
 
