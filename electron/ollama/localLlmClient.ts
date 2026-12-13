@@ -25,7 +25,9 @@ import type {
   ConceptSparkOption,
   EnergyLevel,
   GeneratedPromptResult,
+  GrooveFeel,
   InstrumentRole,
+  IntroStyle,
   KeyOption,
   LearnedExample,
   LyricSparkOption,
@@ -34,6 +36,8 @@ import type {
   SelectedInstrument,
   StemLayerTarget,
   SubGenre,
+  TrackLength,
+  VocalMode,
 } from '../../src/types/producer';
 
 export interface ProducerChatMessage {
@@ -49,9 +53,14 @@ export interface ProducerChatResult {
     bpm?: number;
     key?: KeyOption;
     energy?: EnergyLevel;
+    groove?: GrooveFeel;
     moods?: MoodOption[];
     concept?: string;
+    vocalMode?: VocalMode;
+    introStyle?: IntroStyle;
+    trackLength?: TrackLength;
     stemTarget?: StemLayerTarget;
+    selectedInstruments?: SelectedInstrument[];
   };
   generatePrompt?: boolean;
   abletonTracks?: AbletonChatTrackPlan[];
@@ -772,7 +781,7 @@ export class LocalLlmClient {
       const memoryBlock = buildEvolvingMemoryBlock(engineerLessons, config);
 
       const hasActionVerb =
-        /\b(crea|fai|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|build|create|add|make|set|generate|send)\b/i.test(
+        /\b(crea|fai|fammi|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|produci|scrivi|inventa|seleziona|scegli|build|create|add|make|set|generate|send)(mi|ci|lo|la|li|le|ne)?\b/i.test(
           lastUser
         );
       const wantsAbleton =
@@ -780,11 +789,18 @@ export class LocalLlmClient {
         /\b(ableton|traccia|tracce|track|tracks|midi|clip|automazion|automation|operator|wavetable|drift|drum rack|simpler|auto filter|catena|chain)\b/i.test(
           lastUser
         );
-      const wantsRackOrPrompt =
+      const wantsGenerateIntent =
         hasActionVerb &&
-        /\b(rack|suno|udio|prompt|stem|bpm|genere|subgenre|key|tonalit|energy|kick|bassline|lead|pad|vocal|fx|dub|techno|house|trance)\b/i.test(
+        (/\b(prompt|traccia|brano|canzone|pezzo|idea|tema|strument[oi]?|suno|udio|stem|drop|intro)\b/i.test(
           lastUser
-        );
+        ) ||
+          /\b(in autonomia)\b/i.test(lastUser));
+      const wantsRackOrPrompt =
+        wantsGenerateIntent ||
+        (hasActionVerb &&
+          /\b(rack|suno|udio|prompt|stem|bpm|genere|subgenre|key|tonalit|energy|kick|bassline|lead|pad|vocal|fx|dub|techno|house|trance)\b/i.test(
+            lastUser
+          ));
       const isActionMode = wantsAbleton || wantsRackOrPrompt;
 
       if (!isActionMode) {
@@ -828,10 +844,16 @@ Respond naturally, concisely, and directly in the user's language (Italian if th
         return { reply: cleanReply };
       }
 
+      const sampleInstruments = [...WORLD_INSTRUMENTS]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 60)
+        .map((i) => `${i.id}(${i.defaultRole})`)
+        .join(', ');
+
       const systemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, an elite electronic music producer, sound designer, and Ableton Live engineer inside Producer Electro.
-You reply in the user's language (Italian if user writes Italian) AND you can directly control:
-1. The Studio Rack (subGenre, bpm, key, energy, moods, concept, stemTarget)
-2. Suno prompt generation (set "generatePrompt": true if user asks to create/generate a prompt or stem)
+You reply in the user's language (Italian if user writes Italian) AND you autonomously operate the software on the user's behalf:
+1. The Studio Rack: you can set "subGenre", "bpm", "key", "energy", "groove", "moods" (2-4 moods), "concept" (invent a vivid original track theme/idea), "vocalMode" ("instrumental"|"hooks"|"full-lyrics"), "introStyle" ("auto"|"ambient-drone"|"melodic-arp"|"stripped-perc"|"acid-modular"|"dub-vinyl"|"vocal-whisper"|"cold-drop"), "trackLength" ("teaser"|"radio"|"club"|"extended"), "stemTarget", and "instrumentIds" (5-7 IDs from Sample Instruments, or set "autoSelectInstruments": true).
+2. Suno prompt generation: whenever the user asks to generate/create a prompt, track, or stem, ALWAYS fill rackPatch autonomously (genre, BPM, key, moods, creative concept, instruments, introStyle) AND set "generatePrompt": true so the final prompt is immediately generated and ready for Suno!
 3. Ableton Live tracks with native instruments ("Drum Rack", "Operator", "Wavetable", "Drift", "Simpler"), native audio effects ("Auto Filter", "EQ Eight", "Echo", "Reverb", "Saturator", "Compressor", "Glue Compressor", "Utility"), MIDI roles ("drums"|"bass"|"pad"|"arp"), and clip automations (curve: "ramp-up"|"ramp-down"|"lfo-pulse", e.g. Auto Filter Frequency sweep or Echo Feedback).
 
 CURRENT STUDIO STATE:
@@ -839,6 +861,7 @@ CURRENT STUDIO STATE:
 - Stem Target: ${config.stemTarget ?? 'full'}
 - Ableton Live Connected: ${abletonConnected}
 - Valid SubGenres: ${validSubGenres.join(', ')}
+- Sample Instrument IDs: ${sampleInstruments}
 
 ${buildSoundEngineerBrief(config.bpm)}
 
@@ -849,8 +872,22 @@ ${memoryBlock}
 
 Return ONLY valid JSON:
 {
-  "reply": "string (clear producer response)",
-  "rackPatch": { "subGenre": "optional exact subgenre", "bpm": 128, "key": "optional key", "energy": "optional", "concept": "optional", "stemTarget": "optional full|kick-sub|drums-perc|bassline|lead-arp|pad-atmos|vocals|fx-risers" },
+  "reply": "string (clear producer response summarizing what you configured and generated)",
+  "rackPatch": {
+    "subGenre": "optional exact subgenre",
+    "bpm": 128,
+    "key": "optional key",
+    "energy": "Low|Medium|High|Peak|Explosive",
+    "groove": "Straight 4/4|Swung 16ths|Rolling 16th|Half-Time Dub|Broken / Syncopated",
+    "moods": ["Hypnotic", "Dark"],
+    "concept": "vivid 1-sentence creative track theme",
+    "vocalMode": "instrumental|hooks|full-lyrics",
+    "introStyle": "auto|ambient-drone|melodic-arp|stripped-perc|acid-modular|dub-vinyl|vocal-whisper|cold-drop",
+    "trackLength": "teaser|radio|club|extended",
+    "stemTarget": "full|kick-sub|drums-perc|bassline|lead-arp|pad-atmos|vocals|fx-risers",
+    "instrumentIds": ["optional-id-1", "optional-id-2"],
+    "autoSelectInstruments": true
+  },
   "generatePrompt": boolean,
   "abletonTracks": [
     {
@@ -907,35 +944,119 @@ If the user is only asking a question without asking to change settings or build
           ? (parsed.rackPatch as Record<string, unknown>)
           : null;
 
-      const rackPatch: ProducerChatResult['rackPatch'] = rawPatch ? {} : undefined;
-      if (rawPatch && rackPatch) {
-        if (typeof rawPatch.subGenre === 'string' && rawPatch.subGenre in GENRE_DATABASE) {
-          const sub = rawPatch.subGenre as SubGenre;
-          rackPatch.subGenre = sub;
-          rackPatch.mainGenre = GENRE_DATABASE[sub].mainGenre;
+      const rackPatch: ProducerChatResult['rackPatch'] = rawPatch || wantsGenerateIntent ? {} : undefined;
+      if (rackPatch) {
+        if (rawPatch) {
+          if (typeof rawPatch.subGenre === 'string' && rawPatch.subGenre in GENRE_DATABASE) {
+            const sub = rawPatch.subGenre as SubGenre;
+            rackPatch.subGenre = sub;
+            rackPatch.mainGenre = GENRE_DATABASE[sub].mainGenre;
+            if (typeof rawPatch.bpm !== 'number') {
+              rackPatch.bpm = GENRE_DATABASE[sub].bpmRange.recommended;
+            }
+          }
+          if (typeof rawPatch.bpm === 'number' && rawPatch.bpm >= 65 && rawPatch.bpm <= 190) {
+            rackPatch.bpm = Math.round(rawPatch.bpm);
+          }
+          if (typeof rawPatch.key === 'string' && rawPatch.key.trim()) {
+            rackPatch.key = rawPatch.key.trim() as KeyOption;
+          }
+          if (
+            typeof rawPatch.energy === 'string' &&
+            ['Low', 'Medium', 'High', 'Peak', 'Explosive'].includes(rawPatch.energy)
+          ) {
+            rackPatch.energy = rawPatch.energy as EnergyLevel;
+          }
+          if (
+            typeof rawPatch.groove === 'string' &&
+            ['Straight 4/4', 'Swung 16ths', 'Rolling 16th', 'Half-Time Dub', 'Broken / Syncopated'].includes(
+              rawPatch.groove
+            )
+          ) {
+            rackPatch.groove = rawPatch.groove as GrooveFeel;
+          }
+          if (Array.isArray(rawPatch.moods)) {
+            const validMoods = rawPatch.moods
+              .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+              .slice(0, 4) as MoodOption[];
+            if (validMoods.length > 0) rackPatch.moods = validMoods;
+          }
+          if (typeof rawPatch.concept === 'string' && rawPatch.concept.trim()) {
+            rackPatch.concept = rawPatch.concept.trim();
+          }
+          if (
+            typeof rawPatch.vocalMode === 'string' &&
+            ['instrumental', 'hooks', 'full-lyrics'].includes(rawPatch.vocalMode)
+          ) {
+            rackPatch.vocalMode = rawPatch.vocalMode as VocalMode;
+          }
+          if (
+            typeof rawPatch.introStyle === 'string' &&
+            [
+              'auto',
+              'ambient-drone',
+              'melodic-arp',
+              'stripped-perc',
+              'acid-modular',
+              'dub-vinyl',
+              'vocal-whisper',
+              'cold-drop',
+            ].includes(rawPatch.introStyle)
+          ) {
+            rackPatch.introStyle = rawPatch.introStyle as IntroStyle;
+          }
+          if (
+            typeof rawPatch.trackLength === 'string' &&
+            ['teaser', 'radio', 'club', 'extended'].includes(rawPatch.trackLength)
+          ) {
+            rackPatch.trackLength = rawPatch.trackLength as TrackLength;
+          }
+          if (
+            typeof rawPatch.stemTarget === 'string' &&
+            ['full', 'kick-sub', 'drums-perc', 'bassline', 'lead-arp', 'pad-atmos', 'vocals', 'fx-risers'].includes(
+              rawPatch.stemTarget
+            )
+          ) {
+            rackPatch.stemTarget = rawPatch.stemTarget as StemLayerTarget;
+          }
+          if (Array.isArray(rawPatch.instrumentIds)) {
+            const picked = rawPatch.instrumentIds
+              .map((id) => WORLD_INSTRUMENTS.find((w) => w.id === String(id)))
+              .filter((w): w is (typeof WORLD_INSTRUMENTS)[number] => Boolean(w))
+              .slice(0, 8)
+              .map((w) => ({
+                id: w.id,
+                name: w.name,
+                promptTag: w.promptTag,
+                role: w.defaultRole,
+              }));
+            if (picked.length > 0) {
+              rackPatch.selectedInstruments = picked;
+            }
+          }
         }
-        if (typeof rawPatch.bpm === 'number' && rawPatch.bpm >= 65 && rawPatch.bpm <= 190) {
-          rackPatch.bpm = Math.round(rawPatch.bpm);
-        }
-        if (typeof rawPatch.key === 'string' && rawPatch.key.trim()) {
-          rackPatch.key = rawPatch.key.trim() as KeyOption;
-        }
+
+        const shouldGenerate = Boolean(parsed.generatePrompt) || wantsGenerateIntent;
+        const mergedForSelection: ProducerConfig = {
+          ...config,
+          ...rackPatch,
+        };
+
         if (
-          typeof rawPatch.energy === 'string' &&
-          ['Low', 'Medium', 'High', 'Peak', 'Explosive'].includes(rawPatch.energy)
+          shouldGenerate &&
+          (!rackPatch.selectedInstruments || rackPatch.selectedInstruments.length === 0)
         ) {
-          rackPatch.energy = rawPatch.energy as EnergyLevel;
+          rackPatch.selectedInstruments = buildSmartInstrumentSelection(mergedForSelection);
         }
-        if (typeof rawPatch.concept === 'string' && rawPatch.concept.trim()) {
-          rackPatch.concept = rawPatch.concept.trim();
+        if (shouldGenerate && !rackPatch.moods && rackPatch.subGenre) {
+          rackPatch.moods = [...GENRE_DATABASE[rackPatch.subGenre].suggestedMoods.slice(0, 3)];
         }
-        if (
-          typeof rawPatch.stemTarget === 'string' &&
-          ['full', 'kick-sub', 'drums-perc', 'bassline', 'lead-arp', 'pad-atmos', 'vocals', 'fx-risers'].includes(
-            rawPatch.stemTarget
-          )
-        ) {
-          rackPatch.stemTarget = rawPatch.stemTarget as StemLayerTarget;
+        if (shouldGenerate && !rackPatch.concept && !config.concept.trim()) {
+          const spec = GENRE_DATABASE[mergedForSelection.subGenre];
+          rackPatch.concept = `${mergedForSelection.subGenre} late-night studio session with ${spec.soundDesignDNA}`;
+        }
+        if (shouldGenerate && !rackPatch.introStyle) {
+          rackPatch.introStyle = 'auto';
         }
       }
 
@@ -964,7 +1085,7 @@ If the user is only asking a question without asking to change settings or build
       return {
         reply,
         rackPatch: rackPatch && Object.keys(rackPatch).length > 0 ? rackPatch : undefined,
-        generatePrompt: Boolean(parsed.generatePrompt),
+        generatePrompt: Boolean(parsed.generatePrompt) || wantsGenerateIntent,
         abletonTracks: wantsAbleton && abletonTracks.length > 0 ? abletonTracks : undefined,
       };
     } catch {

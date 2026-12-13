@@ -204,6 +204,12 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
       let updatedConfig = config;
       if (res.rackPatch && Object.keys(res.rackPatch).length > 0) {
         updatedConfig = onApplyRackPatch(res.rackPatch);
+        if (res.rackPatch.selectedInstruments && res.rackPatch.selectedInstruments.length > 0) {
+          actions.push(`${res.rackPatch.selectedInstruments.length} strumenti scelti`);
+        }
+        if (res.rackPatch.concept) {
+          actions.push('Tema creato');
+        }
         actions.push('Rack aggiornato');
       }
       if (res.generatePrompt) {
