@@ -66,6 +66,8 @@ export interface AceStepGeneratePayload {
   activeOllamaModel?: string;
   adapter?: string;
   adapterScale?: number;
+  preserveCaption?: boolean;
+  isInstrumental?: boolean;
 }
 
 export type AceStepAdapterType = 'lora' | 'lokr' | 'dora' | 'loha' | 'oft';

@@ -771,6 +771,8 @@ export default function App() {
                 config={config}
                 result={result}
                 onWavGenerated={setLastAceStepWav}
+                onRequestGeneratePrompt={() => void handleGenerate()}
+                isGeneratingPrompt={isGenerating}
               />
             )}
           </div>

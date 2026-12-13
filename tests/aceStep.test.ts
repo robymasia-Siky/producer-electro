@@ -15,6 +15,10 @@ import {
   parseWavBufferMetrics,
   writeSideStepDatasetFiles,
 } from '../electron/acestep/wavDatasetBuilder.ts';
+import {
+  extractArrangementStructureSummary,
+  prepareAceStepPromptInputs,
+} from '../src/utils/aceStepPromptBridge.ts';
 
 test('buildAceStepRequestBody builds valid payloads for text2music, cover, repaint, and lego', () => {
   const models = ['acestep-v15-turbo-Q8_0.gguf', 'acestep-v15-base-Q5_K_M.gguf'];
@@ -358,4 +362,61 @@ test('collectAudioFilesRecursive and writeSideStepDatasetFiles handle unlimited 
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
+});
+
+test('prepareAceStepPromptInputs carries Producer-AI Pro stylePrompt and metatags cleanly', () => {
+  const arrangement = `[Instrumental]
+[Intro: analog tape hiss and filtered sub pulse]
+[Build-up: rising white noise and snappy snare roll]
+[Drop: heavy rolling acid bassline and punchy kick]
+[Outro: stripped minimal percussion fade]`;
+
+  const inst = prepareAceStepPromptInputs({
+    stylePrompt: 'Dark Melodic Techno, 128 BPM, F minor, TB-303',
+    arrangementAndLyrics: arrangement,
+    isInstrumental: true,
+    fallbackCaption: 'Fallback',
+    injectArrangementIntoCaption: true,
+  });
+
+  assert.equal(inst.usedProducerProPrompt, true);
+  assert.equal(inst.lyrics, '[Instrumental]');
+  assert.ok(inst.caption.startsWith('Dark Melodic Techno, 128 BPM, F minor, TB-303 | Arrangement:'));
+  assert.ok(inst.caption.includes('Drop: heavy rolling acid bassline'));
+  assert.ok(!inst.caption.includes('[Instrumental]'));
+
+  const vocalArrangement = `[Intro]\n[Verse 1]\nNeon rain falling down on the avenue\n[Drop]\nFeel the rhythm move through you`;
+  const vocal = prepareAceStepPromptInputs({
+    stylePrompt: 'Peak-Time Techno, 134 BPM, female vocal hook',
+    arrangementAndLyrics: vocalArrangement,
+    isInstrumental: false,
+    fallbackCaption: 'Fallback',
+  });
+  assert.equal(vocal.caption, 'Peak-Time Techno, 134 BPM, female vocal hook');
+  assert.equal(vocal.lyrics, vocalArrangement);
+
+  const summary = extractArrangementStructureSummary(arrangement);
+  assert.ok(summary.includes('Intro:'));
+  assert.ok(summary.includes('Outro:'));
+});
+
+test('buildAceStepRequestBody enforces instrumental sentinel and preserveCaption CoT lock', () => {
+  const req = buildAceStepRequestBody(
+    {
+      taskType: 'text2music',
+      caption: 'Hypnotic Dub Techno, 122 BPM | Arrangement: Intro -> Drop',
+      lyrics: '[Instrumental]',
+      trackTitle: 'Deep Dub',
+      bpm: 122,
+      durationSec: 120,
+      vocalLanguage: 'Italiano',
+      isInstrumental: true,
+      preserveCaption: true,
+    },
+    ['acestep-v15-turbo-Q8_0.gguf']
+  );
+
+  assert.equal(req.lyrics, '[Instrumental]');
+  assert.equal(req.vocal_language, 'unknown');
+  assert.equal(req.use_cot_caption, false);
 });

@@ -22,6 +22,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { formatDurationMmSs, getEffectiveDurationSec } from '../utils/producerBrain.ts';
+import { prepareAceStepPromptInputs } from '../utils/aceStepPromptBridge.ts';
 import type { GeneratedPromptResult, ProducerConfig } from '../types/producer.ts';
 import type {
   AceStepGenerateResult,
@@ -37,6 +38,8 @@ interface AceStepRackProps {
   config: ProducerConfig;
   result: GeneratedPromptResult | null;
   onWavGenerated?: (info: { filePath: string; trackTitle: string }) => void;
+  onRequestGeneratePrompt?: () => void;
+  isGeneratingPrompt?: boolean;
 }
 
 const TASK_MODES: {
@@ -105,6 +108,8 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   config,
   result,
   onWavGenerated,
+  onRequestGeneratePrompt,
+  isGeneratingPrompt = false,
 }) => {
   const [status, setStatus] = useState<AceStepStatus | null>(null);
   const [taskType, setTaskType] = useState<AceStepTaskType>('text2music');
@@ -124,6 +129,30 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   const [useLm, setUseLm] = useState(false);
   const [selectedAdapter, setSelectedAdapter] = useState('');
   const [adapterScale, setAdapterScale] = useState(1.0);
+  const [injectArrangementInCaption, setInjectArrangementInCaption] = useState(true);
+  const [preserveCaption, setPreserveCaption] = useState(true);
+  const [manualOverride, setManualOverride] = useState(false);
+  const [manualCaption, setManualCaption] = useState('');
+  const [manualLyrics, setManualLyrics] = useState('');
+
+  const preparedPrompt = useMemo(
+    () =>
+      prepareAceStepPromptInputs({
+        stylePrompt: result?.stylePrompt,
+        arrangementAndLyrics: result?.arrangementAndLyrics,
+        isInstrumental: config.vocalMode === 'instrumental',
+        fallbackCaption: `${config.subGenre}, ${config.bpm} BPM${config.moods.length ? `, ${config.moods.join(', ')}` : ''}`,
+        injectArrangementIntoCaption: injectArrangementInCaption,
+      }),
+    [config.bpm, config.moods, config.subGenre, config.vocalMode, injectArrangementInCaption, result]
+  );
+
+  useEffect(() => {
+    setManualOverride(false);
+  }, [result]);
+
+  const activeCaption = manualOverride ? manualCaption : preparedPrompt.caption;
+  const activeLyrics = manualOverride ? manualLyrics : preparedPrompt.lyrics;
 
   // Ableton transfer controls
   const [autoTransferAbleton, setAutoTransferAbleton] = useState(false);
@@ -293,13 +322,11 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
     setProgress({ scope: 'generate', pct: 5, message: 'Inizializzazione generazione WAV locale...' });
     try {
       const trackTitle = result?.trackTitle || `${config.subGenre} Session`;
+      const isInst = config.vocalMode === 'instrumental' && activeLyrics.trim() === '[Instrumental]';
       const res = await window.electronAPI.generateAceStepAudio({
         taskType,
-        caption:
-          result?.stylePrompt ||
-          `${config.subGenre}, ${config.bpm} BPM, ${config.moods.join(', ')}`,
-        lyrics:
-          config.vocalMode === 'instrumental' ? '' : result?.arrangementAndLyrics || '',
+        caption: activeCaption,
+        lyrics: activeLyrics,
         trackTitle,
         bpm: config.bpm,
         keyscale: config.key,
@@ -320,6 +347,8 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
         activeOllamaModel: config.ollamaModel,
         adapter: selectedAdapter || undefined,
         adapterScale: selectedAdapter ? adapterScale : undefined,
+        preserveCaption,
+        isInstrumental: isInst,
       });
       setLastOutput(res);
       if (!res.ok) {
@@ -727,6 +756,122 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Producer-AI Pro -> ACE-Step Live Prompt & Metatags Bridge */}
+      <div className="rounded-xl bg-[#08090C] border border-emerald-500/30 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-300 font-bold">
+              Input Live da Producer-AI Pro → ACE-Step
+            </span>
+            <span
+              className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                manualOverride
+                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+                  : preparedPrompt.usedProducerProPrompt
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-400'
+              }`}
+            >
+              {manualOverride
+                ? 'Modificato Manualmente'
+                : preparedPrompt.usedProducerProPrompt
+                ? `Sincronizzato: ${result?.trackTitle || 'Prompt Generato'}`
+                : 'Auto-Fallback (genera con Producer-AI Pro per prompt completo)'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {manualOverride && (
+              <button
+                type="button"
+                onClick={() => setManualOverride(false)}
+                className="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] cursor-pointer"
+              >
+                Ripristina da Producer-AI Pro
+              </button>
+            )}
+            {onRequestGeneratePrompt && (
+              <button
+                type="button"
+                disabled={isGeneratingPrompt || busyAction !== null}
+                onClick={onRequestGeneratePrompt}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {isGeneratingPrompt ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {preparedPrompt.usedProducerProPrompt
+                  ? 'Rigenera Prompt Producer-AI Pro'
+                  : 'Genera con Producer-AI Pro'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+              Prompt Stile / Sound Design (`caption`)
+            </label>
+            <textarea
+              rows={4}
+              value={activeCaption}
+              onChange={(e) => {
+                if (!manualOverride) setManualLyrics(preparedPrompt.lyrics);
+                setManualOverride(true);
+                setManualCaption(e.target.value);
+              }}
+              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-2 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-400/50"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+              Metatags Struttura &amp; Testo (`lyrics` · {config.vocalMode === 'instrumental' ? 'Modalità Strumentale' : 'Modalità Vocale'})
+            </label>
+            <textarea
+              rows={4}
+              value={activeLyrics}
+              onChange={(e) => {
+                if (!manualOverride) setManualCaption(preparedPrompt.caption);
+                setManualOverride(true);
+                setManualLyrics(e.target.value);
+              }}
+              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E2433] px-3 py-2 text-xs text-slate-200 font-mono leading-relaxed focus:outline-none focus:border-emerald-400/50"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-4 text-[11px] text-slate-300">
+          {config.vocalMode === 'instrumental' && (
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={injectArrangementInCaption}
+                onChange={(e) => setInjectArrangementInCaption(e.target.checked)}
+                className="accent-emerald-400"
+              />
+              <span>
+                Inietta metatags `[Intro/Drop/Outro]` nella Caption mantenendo `[Instrumental]` (zero voci casuali)
+              </span>
+            </label>
+          )}
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={preserveCaption}
+              onChange={(e) => setPreserveCaption(e.target.checked)}
+              className="accent-emerald-400"
+            />
+            <span>
+              Blocca Caption esatta di Producer-AI Pro (impedisce a 5Hz LM CoT di riscriverla)
+            </span>
+          </label>
+        </div>
       </div>
 
       {/* Duration, Solver, Steps & Ableton Auto-Workflow */}

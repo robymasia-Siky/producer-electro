@@ -45,14 +45,17 @@ export function buildAceStepRequestBody(
   const shift = needsBase || synthModel.toLowerCase().includes('base') ? 1.0 : 3.0;
   const wireTaskType =
     payload.taskType === 'cover' && payload.coverNoFsq ? 'cover-nofsq' : payload.taskType;
+  const isInstrumental = Boolean(
+    payload.isInstrumental || payload.lyrics.trim() === '[Instrumental]'
+  );
 
   const req: Record<string, unknown> = {
     task_type: wireTaskType,
     caption: payload.caption.trim(),
-    lyrics: payload.lyrics.trim(),
+    lyrics: isInstrumental ? '[Instrumental]' : payload.lyrics.trim(),
     bpm: payload.bpm > 0 ? Math.round(payload.bpm) : 0,
     duration: payload.durationSec > 0 ? Math.round(payload.durationSec) : 60,
-    vocal_language: mapLanguageToAceCode(payload.vocalLanguage),
+    vocal_language: isInstrumental ? 'unknown' : mapLanguageToAceCode(payload.vocalLanguage),
     output_format: 'wav16',
     inference_steps: inferenceSteps,
     shift,
@@ -60,6 +63,10 @@ export function buildAceStepRequestBody(
     synth_batch_size: 1,
     lm_batch_size: 1,
   };
+
+  if (payload.preserveCaption) {
+    req.use_cot_caption = false;
+  }
 
   if (payload.keyscale && payload.keyscale !== 'AI Decide') {
     req.keyscale = payload.keyscale;

@@ -511,10 +511,26 @@ export class AceStepManager {
               if (resBody.ok) {
                 const enriched = (await resBody.json()) as Array<Record<string, unknown>>;
                 if (Array.isArray(enriched) && enriched[0]) {
+                  const isInst = Boolean(
+                    payload.isInstrumental || requestObj.lyrics === '[Instrumental]'
+                  );
                   requestObj = {
                     ...enriched[0],
                     output_format: 'wav16',
                     synth_model: requestObj.synth_model,
+                    ...(requestObj.adapter
+                      ? {
+                          adapter: requestObj.adapter,
+                          adapter_scale: requestObj.adapter_scale,
+                        }
+                      : {}),
+                    ...(requestObj.solver ? { solver: requestObj.solver } : {}),
+                    ...(payload.preserveCaption
+                      ? { caption: requestObj.caption, use_cot_caption: false }
+                      : {}),
+                    ...(isInst
+                      ? { lyrics: '[Instrumental]', vocal_language: 'unknown' }
+                      : {}),
                   };
                 }
               }
