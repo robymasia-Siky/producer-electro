@@ -570,7 +570,7 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
       if (section.id === 'intro') {
         lines.push(pickVariant(introVariants));
         if (config.vocalMode === 'instrumental') {
-          lines.push(`(${moodCue} instrumental opening: ${rhythmCue} and ${padCue} setting the ${config.bpm} BPM pocket)`);
+          lines.push(`[${moodCue} instrumental opening: ${rhythmCue} and ${padCue} setting the ${config.bpm} BPM pocket]`);
         }
       } else if (section.id === 'buildup' || section.id === 'buildup2') {
         lines.push(pickVariant(buildupVariants));
@@ -608,7 +608,7 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
             lyricCursor++;
           }
         } else {
-          lines.push(`(${moodCue} club impact: ${leadCue} over locked ${kickCue} kick & ${bassCue})`);
+          lines.push(`[${moodCue} club impact: ${leadCue} over locked ${kickCue} kick & ${bassCue}]`);
         }
       } else if (section.id === 'breakdown') {
         const revCue = config.mixMastering.reverbEngine.enabled
@@ -860,7 +860,24 @@ export function validateOrRepairArrangement(
     }
   }
 
-  return trimmed;
+  // Enforce Suno square-bracket rule: instrumental cues must ALWAYS be in [square brackets], never (...) or plain text
+  const normalizedLines = trimmed.split(/\r?\n/).map((rawLine) => {
+    const line = rawLine.trim();
+    if (!line) return '';
+    if (line.startsWith('[') && line.endsWith(']')) return line;
+    if (line.startsWith('(') && line.endsWith(')')) {
+      return `[${line.slice(1, -1).trim()}]`;
+    }
+    if (config.vocalMode === 'instrumental') {
+      return `[${line}]`;
+    }
+    if (/^(intro|build-?up|drop|breakdown|outro|instrumental|pre-drop|vocal hook|chant|dub)\b/i.test(line)) {
+      return `[${line}]`;
+    }
+    return line;
+  });
+
+  return normalizedLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function buildOllamaSystemPrompt(config: ProducerConfig): string {
@@ -879,7 +896,7 @@ CRITICAL RULES:
    - If UDIO: format "stylePrompt" as rich production/era/timbre descriptors.
 3. "arrangementAndLyrics" MUST be multi-line with \\n\\n between sections, expanding each enabled section into rich, BESPOKE Suno/Udio metatags — NEVER echo back "[energy X/10]" and NEVER repeat generic/boilerplate intros!
    CREATIVITY RULE FOR ARRANGEMENT TAGS: Every [Intro: ...], [Build-up: ...], [Drop: ...], [Breakdown: ...], [Outro: ...] MUST weave the user's ACTUAL selected instruments (by role: Rhythm, Bass, Lead, Pad, FX), moods, concept, vocal/choir settings, and the provided creativeArrangementLens so each track feels uniquely sculpted.
-4. If vocalMode is "instrumental", NEVER write lyrics; use instrumental cues only and put "vocals, singing" in excludePrompt.
+4. SUNO SQUARE-BRACKET RULE: ALL structural, instrument, and mix cues in "arrangementAndLyrics" MUST be inside [square brackets] — NEVER use (round parentheses) or plain unbracketed cue lines, otherwise Suno sings them as vocals! If vocalMode is "instrumental", EVERY single line MUST be inside [square brackets] (zero lyrics, zero vocals), and put "vocals, singing" in excludePrompt.
 5. If vocalMode is "hooks" or "full-lyrics", write short, hypnotic, club-authentic phrases in ${config.primaryLanguage}${
     config.secondaryLanguage !== 'None' ? ` mixed with ${config.secondaryLanguage}` : ''
   } inside [Vocal Hook] / [Chant] / [Breakdown] metatags.

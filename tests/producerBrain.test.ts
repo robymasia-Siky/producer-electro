@@ -10,6 +10,7 @@ import {
   formatDurationMmSs,
   getEffectiveDurationSec,
   suggestSunoSettings,
+  validateOrRepairArrangement,
 } from '../src/utils/producerBrain.ts';
 import { buildMidiPackForConfig } from '../electron/ableton/midiPatternEngine.ts';
 import { buildAutomationPoints } from '../electron/ableton/abletonBridge.ts';
@@ -327,4 +328,26 @@ test('HuggingFace DiffVox RAG & Evolving Sound Engineer Memory evolve rank and r
     cfg
   );
   assert.ok(mem.includes('LIKED [Melodic Techno @ 126 BPM]'));
+});
+
+test('Instrumental arrangement keeps 100% of cue lines in [square brackets] so Suno never sings them', () => {
+  const cfg = makeConfig({ vocalMode: 'instrumental' });
+  const det = buildDeterministicPrompt(cfg);
+  const nonEmptyLines = det.arrangementAndLyrics
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  assert.ok(nonEmptyLines.length >= 2);
+  assert.ok(nonEmptyLines.every((l) => l.startsWith('[') && l.endsWith(']')));
+
+  const repaired = validateOrRepairArrangement(
+    '[Intro: filtered kick]\n(Warm analog pad enters)\n\n[Drop: full sub-bass]\nDriving synth hook',
+    cfg,
+    det.arrangementAndLyrics
+  );
+  const repairedLines = repaired
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  assert.ok(repairedLines.every((l) => l.startsWith('[') && l.endsWith(']')));
 });
