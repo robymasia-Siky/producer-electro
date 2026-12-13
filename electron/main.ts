@@ -1,8 +1,10 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
+import { AceStepManager, type AceStepModelBundle } from './acestep/aceStepManager';
+import type { AceStepGeneratePayload } from '../src/types/acestep';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
 import { closeSplashWindow, createSplashWindow, updateSplashProgress } from './splash';
 import {
@@ -19,6 +21,7 @@ import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 
 const ollamaManager = new OllamaManager();
 const llmClient = new LocalLlmClient();
+const aceStepManager = new AceStepManager();
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -99,6 +102,10 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+});
+
+app.on('will-quit', () => {
+  aceStepManager.stop();
 });
 
 app.on('window-all-closed', () => {
@@ -278,3 +285,61 @@ ipcMain.handle(
   (_event, payload: { text: string; voice?: string }) =>
     synthesizeNeuralSpeech(payload.text, payload.voice)
 );
+
+ipcMain.handle('acestep:status', () => aceStepManager.getStatus());
+ipcMain.handle('acestep:start', () => aceStepManager.start());
+ipcMain.handle('acestep:stop', () => {
+  aceStepManager.stop();
+  return aceStepManager.getStatus();
+});
+ipcMain.handle('acestep:cancel', () => aceStepManager.cancelCurrentJob());
+ipcMain.handle('acestep:generate', (_event, payload: AceStepGeneratePayload) =>
+  aceStepManager.generateAudio(payload, (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('acestep:download-models', (_event, bundle: AceStepModelBundle) =>
+  aceStepManager.downloadModels(bundle, (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('acestep:setup-engine', () =>
+  aceStepManager.setupEngine((ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('acestep:pick-audio', async () => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showOpenDialog(win ?? undefined!, {
+    properties: ['openFile'],
+    filters: [{ name: 'Audio Files (WAV / MP3)', extensions: ['wav', 'mp3', 'flac'] }],
+  });
+  if (res.canceled || res.filePaths.length === 0) return { canceled: true };
+  return { canceled: false, filePath: res.filePaths[0] };
+});
+ipcMain.handle('acestep:pick-output-dir', async () => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showOpenDialog(win ?? undefined!, {
+    properties: ['openDirectory', 'createDirectory'],
+    defaultPath: aceStepManager.getOutputDir(),
+  });
+  if (res.canceled || res.filePaths.length === 0) return { canceled: true };
+  aceStepManager.setOutputDir(res.filePaths[0]);
+  return { canceled: false, dirPath: res.filePaths[0] };
+});
+ipcMain.handle('acestep:open-output-dir', async (_event, filePath?: string) => {
+  if (filePath) {
+    shell.showItemInFolder(filePath);
+    return { ok: true };
+  }
+  const dir = aceStepManager.getOutputDir();
+  await fs.mkdir(dir, { recursive: true });
+  await shell.openPath(dir);
+  return { ok: true, dir };
+});

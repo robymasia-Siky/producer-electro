@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Disc3, Layers, Music2, Sliders, Sparkles } from 'lucide-react';
+import { AudioLines, AudioWaveform, Disc3, Layers, Music2, Sliders, Sparkles } from 'lucide-react';
 import { StudioTitlebar } from './components/StudioTitlebar.tsx';
 import { StudioHeader } from './components/StudioHeader.tsx';
 import { OllamaModal } from './components/OllamaModal.tsx';
@@ -8,6 +8,7 @@ import { InstrumentBrowser } from './components/InstrumentBrowser.tsx';
 import { MixMasteringRack } from './components/MixMasteringRack.tsx';
 import { ArrangementVocalRack } from './components/ArrangementVocalRack.tsx';
 import { AbletonBridgeRack } from './components/AbletonBridgeRack.tsx';
+import { AceStepRack } from './components/AceStepRack.tsx';
 import { ProducerChatPanel } from './components/ProducerChatPanel.tsx';
 import { OutputConsole } from './components/OutputConsole.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
@@ -53,7 +54,7 @@ import type {
   SubGenre,
 } from './types/producer.ts';
 
-type RackTab = 'genre' | 'instruments' | 'mix' | 'arrangement' | 'ableton';
+type RackTab = 'genre' | 'instruments' | 'mix' | 'arrangement' | 'ableton' | 'acestep';
 
 function instrumentsFromIds(ids: string[]): SelectedInstrument[] {
   const map = new Map(WORLD_INSTRUMENTS.map((i) => [i.id, i]));
@@ -598,6 +599,12 @@ export default function App() {
       icon: AudioLines,
       badge: 'DAW',
     },
+    {
+      id: 'acestep',
+      label: '6. ACE-Step Audio',
+      icon: AudioWaveform,
+      badge: 'WAV',
+    },
   ];
 
   return (
@@ -753,6 +760,10 @@ export default function App() {
                 }}
               />
             )}
+
+            {activeTab === 'acestep' && (
+              <AceStepRack config={config} result={result} />
+            )}
           </div>
 
           {/* Right Sticky Output Console */}
@@ -778,6 +789,7 @@ export default function App() {
               cloudShareState={cloudShareState}
               cloudShareError={cloudShareError}
               onChangeStemTarget={(stemTarget) => handleChangeConfig({ stemTarget })}
+              onOpenAceStep={() => setActiveTab('acestep')}
             />
           </div>
         </div>

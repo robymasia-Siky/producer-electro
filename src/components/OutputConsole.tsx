@@ -60,6 +60,7 @@ interface OutputConsoleProps {
   cloudShareState?: 'idle' | 'uploading' | 'shared' | 'error';
   cloudShareError?: string | null;
   onChangeStemTarget?: (stem: StemLayerTarget) => void;
+  onOpenAceStep?: () => void;
 }
 
 interface ElectronExportBridge {
@@ -90,6 +91,7 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
   cloudShareState = 'idle',
   cloudShareError = null,
   onChangeStemTarget,
+  onOpenAceStep,
 }) => {
   const [copiedField, setCopiedField] = useState<CopyTarget>(null);
   const [notesOpen, setNotesOpen] = useState<boolean>(true);
@@ -411,23 +413,36 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
             const dur = formatDurationMmSs(getEffectiveDurationSec(config));
             return (
               <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                    Suno UI Settings (da impostare su Suno)
+                    Suno UI Settings &amp; Engine Audio
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleSendToSuno}
-                    disabled={sendingSuno}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 px-2.5 py-1 font-mono text-[10px] font-bold text-cyan-200 transition-all cursor-pointer disabled:opacity-60"
-                  >
-                    {sendingSuno ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <ExternalLink className="h-3 w-3" />
+                  <div className="flex items-center gap-1.5">
+                    {onOpenAceStep && (
+                      <button
+                        type="button"
+                        onClick={onOpenAceStep}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 px-2.5 py-1 font-mono text-[10px] font-bold text-emerald-200 transition-all cursor-pointer"
+                        title="Genera file WAV offline in locale con acestep.cpp"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>Genera WAV Locale</span>
+                      </button>
                     )}
-                    <span>Invia a Suno</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleSendToSuno}
+                      disabled={sendingSuno}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 px-2.5 py-1 font-mono text-[10px] font-bold text-cyan-200 transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      {sendingSuno ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <ExternalLink className="h-3 w-3" />
+                      )}
+                      <span>Invia a Suno</span>
+                    </button>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
                   <span className="rounded-md bg-[#121620] border border-[#1E2433] px-2 py-0.5 text-slate-200">

@@ -2,6 +2,12 @@
 
 import type { ProducerDnaSignature } from './data/producerDnaDatabase.ts';
 import type {
+  AceStepGeneratePayload,
+  AceStepGenerateResult,
+  AceStepProgressEvent,
+  AceStepStatus,
+} from './types/acestep.ts';
+import type {
   ConceptSparkOption,
   GeneratedPromptResult,
   LearnedExample,
@@ -158,6 +164,17 @@ export interface ElectronAPI {
     mimeType?: string;
     error?: string;
   }>;
+  getAceStepStatus: () => Promise<AceStepStatus>;
+  startAceStep: () => Promise<AceStepStatus>;
+  stopAceStep: () => Promise<AceStepStatus>;
+  cancelAceStepJob: () => Promise<{ ok: boolean }>;
+  generateAceStepAudio: (payload: AceStepGeneratePayload) => Promise<AceStepGenerateResult>;
+  downloadAceStepModels: (bundle: 'core' | 'lego-base' | 'lm') => Promise<{ ok: boolean; error?: string }>;
+  setupAceStepEngine: () => Promise<{ ok: boolean; binaryPath?: string; backend?: string; error?: string }>;
+  pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
+  pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
+  openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
+  onAceStepProgress: (listener: (ev: AceStepProgressEvent) => void) => () => void;
 }
 
 declare global {

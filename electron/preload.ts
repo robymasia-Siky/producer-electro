@@ -38,6 +38,17 @@ export interface ElectronAPI {
   executeAbletonChatPlan: (payload: unknown) => Promise<unknown>;
   chatWithProducer: (payload: unknown) => Promise<unknown>;
   speakNeuralVoice: (payload: { text: string; voice?: string }) => Promise<unknown>;
+  getAceStepStatus: () => Promise<unknown>;
+  startAceStep: () => Promise<unknown>;
+  stopAceStep: () => Promise<unknown>;
+  cancelAceStepJob: () => Promise<{ ok: boolean }>;
+  generateAceStepAudio: (payload: unknown) => Promise<unknown>;
+  downloadAceStepModels: (bundle: string) => Promise<unknown>;
+  setupAceStepEngine: () => Promise<unknown>;
+  pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
+  pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
+  openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
+  onAceStepProgress: (listener: (ev: { scope: string; pct: number; message: string }) => void) => () => void;
 }
 
 const api: ElectronAPI = {
@@ -71,6 +82,21 @@ const api: ElectronAPI = {
   executeAbletonChatPlan: (payload) => ipcRenderer.invoke('ableton:execute-chat', payload),
   chatWithProducer: (payload) => ipcRenderer.invoke('ollama:chat', payload),
   speakNeuralVoice: (payload) => ipcRenderer.invoke('tts:speak', payload),
+  getAceStepStatus: () => ipcRenderer.invoke('acestep:status'),
+  startAceStep: () => ipcRenderer.invoke('acestep:start'),
+  stopAceStep: () => ipcRenderer.invoke('acestep:stop'),
+  cancelAceStepJob: () => ipcRenderer.invoke('acestep:cancel'),
+  generateAceStepAudio: (payload) => ipcRenderer.invoke('acestep:generate', payload),
+  downloadAceStepModels: (bundle) => ipcRenderer.invoke('acestep:download-models', bundle),
+  setupAceStepEngine: () => ipcRenderer.invoke('acestep:setup-engine'),
+  pickAceStepAudio: () => ipcRenderer.invoke('acestep:pick-audio'),
+  pickAceStepOutputDir: () => ipcRenderer.invoke('acestep:pick-output-dir'),
+  openAceStepOutputDir: (filePath) => ipcRenderer.invoke('acestep:open-output-dir', filePath),
+  onAceStepProgress: (listener) => {
+    const handler = (_event: unknown, ev: { scope: string; pct: number; message: string }) => listener(ev);
+    ipcRenderer.on('acestep:progress', handler);
+    return () => ipcRenderer.removeListener('acestep:progress', handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);
