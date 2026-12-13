@@ -99,7 +99,7 @@ export const TOP_HITS_DATABASE: TopHitBlueprint[] = [
     introStyle: 'stripped-perc',
     vocalMode: 'hooks',
     moods: ['Hypnotic', 'Spiritual', 'Atmospheric'],
-    instrumentIds: ['congas', 'djembe', 'marimba', 'handpan', 'analog-sine-sub', 'roland-tr808', 'shaker' in {} ? 'shekere' : 'shekere'],
+    instrumentIds: ['congas', 'djembe', 'marimba', 'handpan', 'analog-sine-sub', 'roland-tr808', 'shekere'],
     instrumentFx: ['Chorus Analog Ensemble', 'Ping-Pong Delay', 'Tape Wobble'],
     concept: 'Sun-drenched Mediterranean terrace groove with organic wooden marimba and rolling African percussion',
     signatureHook: 'Syncopated marimba & handpan call-and-response over warm 808 sub',
@@ -249,7 +249,7 @@ export const TOP_HITS_DATABASE: TopHitBlueprint[] = [
     introStyle: 'acid-modular',
     vocalMode: 'instrumental',
     moods: ['Trippy', 'Hypnotic', 'Cosmic'],
-    instrumentIds: ['psytrance-laser-kick', 'rolling-psy-bass', 'eurorack-modular', 'acid-squelch-lead', 'sitar' in {} ? 'didgeridoo' : 'didgeridoo'],
+    instrumentIds: ['psytrance-laser-kick', 'rolling-psy-bass', 'eurorack-modular', 'acid-squelch-lead', 'didgeridoo'],
     instrumentFx: ['Ring Modulator', 'Phaser / Flanger Sweep', 'Step-Arpeggiator'],
     concept: 'Psychedelic festival blaster with laser-tight K-B rolling triplet/16th bass and alien FM zaps',
     signatureHook: 'Morphing FM squelch sequence weaving around tribal didgeridoo harmonics',
@@ -502,7 +502,7 @@ export function findRelevantTopHitBlueprints(
     for (const mood of config.moods) {
       if (bp.moods.some((m) => m.toLowerCase() === mood.toLowerCase())) score += 12;
     }
-    if (bp.id === lastBlueprintId) score -= 50;
+    if (bp.id === lastBlueprintId) score -= 15;
     score += Math.random() * 18;
     return { bp, score };
   });

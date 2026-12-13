@@ -7,12 +7,15 @@ import {
 import { GENRE_DATABASE } from '../src/data/genres.ts';
 import { WORLD_INSTRUMENTS } from '../src/data/instruments.ts';
 
-test('PRODUCER_DNA_DATABASE includes Ben Böhmer, Carl Cox, King Tubby, and >= 20 signatures', () => {
-  assert.ok(PRODUCER_DNA_DATABASE.length >= 20);
+test('PRODUCER_DNA_DATABASE includes Ben Böhmer, Carl Cox, King Tubby, and >= 45 global artist signatures', () => {
+  assert.ok(PRODUCER_DNA_DATABASE.length >= 45);
   assert.ok(findProducerDnaByQuery('Ben Böhmer'));
   assert.ok(findProducerDnaByQuery('ben boomer'));
   assert.ok(findProducerDnaByQuery('Carl Cox'));
   assert.ok(findProducerDnaByQuery('King Tubby'));
+  assert.ok(findProducerDnaByQuery('Anyma'));
+  assert.ok(findProducerDnaByQuery('Keinemusik'));
+  assert.ok(findProducerDnaByQuery('Fred again'));
 });
 
 test('Every Producer DNA signature uses valid subGenre, valid instrumentIds, and zero artist names in sonicConcept', () => {
