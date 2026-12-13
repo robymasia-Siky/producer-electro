@@ -380,3 +380,13 @@ test('IntroStyle selector creates distinct openings and replaces repetitive DJ m
   assert.ok(!repaired.toLowerCase().includes('dj-friendly percussive mix-in'));
   assert.ok(repaired.includes('ping-pong tape delay'));
 });
+
+test('buildDeterministicPrompt generates evocative label-grade titles without genre/boilerplate words', () => {
+  const cfg = makeConfig({
+    subGenre: 'Melodic Techno',
+    concept: 'Melodic Techno late-night studio session with Eclipse Cathedral',
+  });
+  const res = buildDeterministicPrompt(cfg);
+  assert.ok(res.trackTitle.length >= 4);
+  assert.ok(!/\b(techno|studio|session|prompt|untitled)\b/i.test(res.trackTitle));
+});

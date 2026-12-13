@@ -67,6 +67,7 @@ export interface ProducerChatResult {
     mixMastering?: MixMasteringState;
   };
   generatePrompt?: boolean;
+  awaitingConfirmation?: boolean;
   abletonTracks?: AbletonChatTrackPlan[];
 }
 
@@ -271,10 +272,16 @@ export class LocalLlmClient {
         ? parsed.producerNotes.map((n) => String(n)).filter(Boolean)
         : fallback.producerNotes;
 
-      const trackTitle =
-        typeof parsed.trackTitle === 'string' && parsed.trackTitle.trim()
-          ? parsed.trackTitle.trim()
-          : fallback.trackTitle;
+      const rawTitle =
+        typeof parsed.trackTitle === 'string' ? parsed.trackTitle.trim() : '';
+      const isBadTitle =
+        !rawTitle ||
+        rawTitle.length < 3 ||
+        rawTitle.length > 48 ||
+        /\b(untitled|track\s*\d*|prompt|session|studio|example|template|suno|udio)\b/i.test(rawTitle) ||
+        rawTitle.toLowerCase() === config.subGenre.toLowerCase() ||
+        rawTitle.toLowerCase() === config.mainGenre.toLowerCase();
+      const trackTitle = isBadTitle ? fallback.trackTitle : rawTitle;
 
       const coverArtPrompt =
         typeof parsed.coverArtPrompt === 'string' && parsed.coverArtPrompt.trim()
@@ -860,6 +867,18 @@ export class LocalLlmClient {
         .join('\n');
       const memoryBlock = buildEvolvingMemoryBlock(engineerLessons, config);
 
+      const isConfirmation =
+        /^(ok|okay|si|sì|conferma|confermo|procedi|vai|genera|generalo|fallo|va bene|perfetto|esegui|confirm|go|yes|proceed|do it)(\b|[!.,\s]*$)/i.test(
+          lastUser.trim()
+        );
+
+      if (isConfirmation) {
+        return {
+          reply: `Perfetto! Genero subito il prompt per Suno con le selezioni attuali (${config.subGenre}, ${config.bpm} BPM, ${config.key}).`,
+          generatePrompt: true,
+        };
+      }
+
       const hasActionVerb =
         /\b(crea|fai|fammi|fammelo|dammi|voglio|vorrei|puoi|imposta|setta|cambia|metti|genera|prepara|aggiungi|costruisci|inserisci|manda|invia|applica|produci|scrivi|inventa|seleziona|scegli|build|create|add|make|set|generate|send|give)(mi|ci|lo|la|li|le|ne)?\b/i.test(
           lastUser
@@ -933,7 +952,7 @@ Respond naturally, concisely, and directly in the user's language (Italian if th
       const systemPrompt = `${isThinkingCapable ? '/no_think\n' : ''}You are Producer AI, an elite electronic music producer, sound designer, and Ableton Live engineer inside Producer Electro.
 You reply in the user's language (Italian if user writes Italian) AND you autonomously operate the software on the user's behalf:
 1. The Studio Rack: you can set "subGenre", "bpm", "key", "energy", "groove", "moods" (2-4 moods), "concept" (invent a vivid original track theme/idea), "vocalMode" ("instrumental"|"hooks"|"full-lyrics"), "introStyle" ("auto"|"ambient-drone"|"melodic-arp"|"stripped-perc"|"acid-modular"|"dub-vinyl"|"vocal-whisper"|"cold-drop"), "trackLength" ("teaser"|"radio"|"club"|"extended"), "stemTarget", and "instrumentIds" (5-7 IDs from Sample Instruments, or set "autoSelectInstruments": true).
-2. Suno prompt generation: whenever the user asks to generate/create a prompt, track, or stem, ALWAYS fill rackPatch autonomously (genre, BPM, key, moods, creative concept, instruments, introStyle) AND set "generatePrompt": true so the final prompt is immediately generated and ready for Suno!
+2. Confirmation before generating: when the user asks to create/configure a track or prompt, fill rackPatch autonomously (genre, BPM, key, moods, creative concept, instruments, introStyle), set "generatePrompt": false, and ask the user in "reply" to review the selected Rack settings and confirm before generating the final Suno prompt!
 3. Ableton Live tracks with native instruments ("Drum Rack", "Operator", "Wavetable", "Drift", "Simpler"), native audio effects ("Auto Filter", "EQ Eight", "Echo", "Reverb", "Saturator", "Compressor", "Glue Compressor", "Utility"), MIDI roles ("drums"|"bass"|"pad"|"arp"), and clip automations (curve: "ramp-up"|"ramp-down"|"lfo-pulse", e.g. Auto Filter Frequency sweep or Echo Feedback).
 
 CURRENT STUDIO STATE:
@@ -1039,9 +1058,10 @@ If the user is only asking a question without asking to change settings or build
             concept: `${detectedSub} late-night studio session with ${spec.soundDesignDNA}`,
           };
           return {
-            reply: `Ho selezionato ${detectedSub} (${spec.bpmRange.recommended} BPM, ${spec.defaultKey}), scelto gli strumenti, impostato FX/Mix e inviato il prompt al generatore sulla destra.`,
+            reply: `Ho selezionato ${detectedSub} (${spec.bpmRange.recommended} BPM, ${spec.defaultKey}), scelto gli strumenti, impostato FX/Mix e tema. Controlla le selezioni nei tab e scrivimi "conferma" (o clicca il tasto qui sotto) per generare il prompt finale per Suno!`,
             rackPatch: fallbackPatch,
-            generatePrompt: true,
+            generatePrompt: false,
+            awaitingConfirmation: true,
           };
         }
         return {
@@ -1220,10 +1240,19 @@ If the user is only asking a question without asking to change settings or build
             }))
         : [];
 
+      const awaitingConfirmation = Boolean(
+        (wantsGenerateIntent || parsed.generatePrompt) && !isConfirmation
+      );
+      const finalReply =
+        awaitingConfirmation && !/conferm|controll|verifica|check/i.test(reply)
+          ? `${reply} Controlla le selezioni sul Rack e dimmi "conferma" (o clicca il pulsante qui sotto) per generare il prompt finale.`
+          : reply;
+
       return {
-        reply,
+        reply: finalReply,
         rackPatch: rackPatch && Object.keys(rackPatch).length > 0 ? rackPatch : undefined,
-        generatePrompt: Boolean(parsed.generatePrompt) || wantsGenerateIntent,
+        generatePrompt: false,
+        awaitingConfirmation,
         abletonTracks: wantsAbleton && abletonTracks.length > 0 ? abletonTracks : undefined,
       };
     } catch {

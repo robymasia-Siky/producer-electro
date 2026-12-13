@@ -198,13 +198,13 @@ test('LocalLlmClient.chatWithProducer answers greetings naturally without Ableto
   assert.equal(res.generatePrompt, undefined);
 });
 
-test('LocalLlmClient.chatWithProducer autonomously configures instruments, concept, moods, and generatePrompt when asked', async () => {
+test('LocalLlmClient.chatWithProducer autonomously configures Rack and asks confirmation before generating', async () => {
   const mockFetch = (async () =>
     new Response(
       JSON.stringify({
         message: {
           content: JSON.stringify({
-            reply: 'Ho configurato tutto in Melodic Techno e generato il prompt per Suno.',
+            reply: 'Ho configurato tutto in Melodic Techno.',
             rackPatch: {
               subGenre: 'Melodic Techno',
               concept: 'Neon rain echoing across an empty warehouse',
@@ -222,9 +222,17 @@ test('LocalLlmClient.chatWithProducer autonomously configures instruments, conce
     sampleConfig(),
     false
   );
-  assert.equal(res.generatePrompt, true);
+  assert.equal(res.generatePrompt, false);
+  assert.equal(res.awaitingConfirmation, true);
   assert.equal(res.rackPatch?.subGenre, 'Melodic Techno');
   assert.ok((res.rackPatch?.selectedInstruments?.length ?? 0) >= 3);
   assert.ok((res.rackPatch?.moods?.length ?? 0) >= 2);
   assert.ok(res.rackPatch?.concept?.includes('Neon rain'));
+
+  const confirmRes = await client.chatWithProducer(
+    [{ role: 'user', content: 'Conferma, genera' }],
+    sampleConfig(),
+    false
+  );
+  assert.equal(confirmRes.generatePrompt, true);
 });

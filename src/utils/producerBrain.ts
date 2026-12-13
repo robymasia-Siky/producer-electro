@@ -480,31 +480,55 @@ function buildVocalDescriptorTags(config: ProducerConfig): string[] {
   return tags;
 }
 
-function buildTrackTitle(config: ProducerConfig): string {
-  const conceptWords = config.concept
+const TITLE_STOP_WORDS = new Set([
+  'the', 'and', 'with', 'for', 'from', 'into', 'over', 'under', 'through',
+  'track', 'prompt', 'session', 'studio', 'mix', 'beat', 'sound', 'sounds',
+  'techno', 'house', 'dub', 'trance', 'fusion', 'melodic', 'acid', 'deep',
+  'minimal', 'progressive', 'afro', 'organic', 'driving', 'peak', 'time',
+  'late', 'night', 'late-night', 'vibe', 'energy', 'style', 'music',
+  'electronic', 'club', 'bpm', 'analog', 'warm', 'cold', 'drop', 'intro',
+]);
+
+export function buildTrackTitle(config: ProducerConfig): string {
+  const sourceText = `${config.concept} ${config.customLyrics}`;
+  const evocativeWords = sourceText
+    .replace(/\[[^\]]*\]/g, ' ')
     .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
     .trim()
     .split(/\s+/)
-    .filter((w) => w.length > 2)
-    .slice(0, 4);
+    .filter((w) => w.length >= 4 && !TITLE_STOP_WORDS.has(w.toLowerCase()))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 
-  if (conceptWords.length >= 2) {
-    return conceptWords
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
+  const uniqueWords = Array.from(new Set(evocativeWords));
+
+  const titleRootsByGenre: Record<MainGenre, string[]> = {
+    House: ['Velvet', 'Golden', 'Solaris', 'Mirage', 'Riviera', 'Amber', 'Midnight', 'Lucid'],
+    Techno: ['Obsidian', 'Monolith', 'Kinetix', 'Vortex', 'Static', 'Cobalt', 'Nocturne', 'Eclipse'],
+    Dub: ['Zion', 'Emerald', 'Canyon', 'Roots', 'Chamber', 'Distant', 'Sacred', 'Twilight'],
+    Trance: ['Aether', 'Solstice', 'Celestial', 'Horizon', 'Aurora', 'Astral', 'Elysian', 'Zenith'],
+    Fusion: ['Prism', 'Nexus', 'Liminal', 'Chroma', 'Parallax', 'Cipher', 'Helix', 'Vector'],
+  };
+  const titleNounsByGenre: Record<MainGenre, string[]> = {
+    House: ['Tide', 'Silhouette', 'Afterglow', 'Boulevard', 'Pulse', 'Horizon'],
+    Techno: ['Signal', 'Protocol', 'Cathedral', 'Voltage', 'Vector', 'Fracture'],
+    Dub: ['Pressure', 'Echoes', 'Transmission', 'Frequency', 'Shadow', 'Resonance'],
+    Trance: ['Ascension', 'Odyssey', 'Starlight', 'Drift', 'Infinity', 'Bloom'],
+    Fusion: ['Architecture', 'Alchemy', 'Spectrum', 'Drift', 'Phase', 'State'],
+  };
+
+  if (uniqueWords.length >= 2) {
+    const nounPool = titleNounsByGenre[config.mainGenre] ?? titleNounsByGenre.Techno;
+    const noun = nounPool[Math.floor(Math.random() * nounPool.length)];
+    return `${uniqueWords[0]} ${uniqueWords[1]}`.length <= 24
+      ? `${uniqueWords[0]} ${uniqueWords[1]}`
+      : `${uniqueWords[0]} ${noun}`;
   }
 
-  const moodWord = config.moods[0] ?? 'Midnight';
-  const genreWordMap: Record<MainGenre, string[]> = {
-    House: ['Frequency', 'Velvet Groove', 'Afterhours', 'Solaris'],
-    Techno: ['Protocol', 'Monolith', 'Voltage', 'Concrete Pulse'],
-    Dub: ['Pressure', 'Echo Chamber', 'Version', 'Roots Horizon'],
-    Trance: ['Horizon', 'Aether', 'Solstice', 'Euphoria'],
-    Fusion: ['Nexus', 'Crossfade', 'Hybrid State', 'Prism'],
-  };
-  const pool = genreWordMap[config.mainGenre] ?? genreWordMap.Techno;
-  const suffix = pool[config.bpm % pool.length];
-  return `${moodWord} ${suffix}`;
+  const roots = titleRootsByGenre[config.mainGenre] ?? titleRootsByGenre.Techno;
+  const nouns = titleNounsByGenre[config.mainGenre] ?? titleNounsByGenre.Techno;
+  const root = uniqueWords[0] ?? roots[Math.floor(Math.random() * roots.length)];
+  const noun = nouns[Math.floor(Math.random() * nouns.length)];
+  return root.toLowerCase() === noun.toLowerCase() ? `${roots[0]} ${noun}` : `${root} ${noun}`;
 }
 
 export function buildCoverArtPrompt(config: ProducerConfig, trackTitle: string): string {
@@ -1029,7 +1053,7 @@ CRITICAL RULES:
 6. ANTI-CLONING RULE: If "styleStructureReference" is provided, use it ONLY to learn formatting density and metatag style. NEVER copy its title, concept, or lyrics. Every trackTitle, arrangement, and lyric MUST be 100% original and strictly follow the user's current concept, moods, instruments, vocal settings, and active Mix & Mastering modules.
 7. Output ONLY valid JSON matching this exact schema:
 {
-  "trackTitle": "string (evocative 2-4 word electronic track title)",
+  "trackTitle": "string (evocative 2-3 word Beatport/label-grade release title inspired by the track's concept, mood, and sonic imagery — NEVER include genre names like Techno/House/Dub/Trance, NEVER use generic words like Track/Prompt/Session/Studio/Mix)",
   "stylePrompt": "string",
   "arrangementAndLyrics": "string",
   "excludePrompt": "string",

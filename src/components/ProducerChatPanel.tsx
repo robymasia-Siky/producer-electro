@@ -43,6 +43,7 @@ interface ChatUiMessage {
   role: 'user' | 'assistant';
   content: string;
   actions?: string[];
+  awaitingConfirmation?: boolean;
   abletonPlans?: AbletonPlanItem[];
   abletonExecuted?: string;
   vote?: 'up' | 'down';
@@ -229,6 +230,7 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
         role: 'assistant',
         content: res.reply,
         actions,
+        awaitingConfirmation: Boolean(res.awaitingConfirmation),
         abletonPlans: res.abletonTracks,
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -403,6 +405,32 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
                       {act}
                     </span>
                   ))}
+                </div>
+              )}
+
+              {m.awaitingConfirmation && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onTriggerGenerate(config);
+                      setMessages((prev) =>
+                        prev.map((item) =>
+                          item.id === m.id
+                            ? {
+                                ...item,
+                                awaitingConfirmation: false,
+                                actions: [...(item.actions ?? []), 'Prompt Suno generato'],
+                              }
+                            : item
+                        )
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Conferma e Genera Prompt Suno
+                  </button>
                 </div>
               )}
 

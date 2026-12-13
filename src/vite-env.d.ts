@@ -136,6 +136,7 @@ export interface ElectronAPI {
     reply: string;
     rackPatch?: Partial<ProducerConfig>;
     generatePrompt?: boolean;
+    awaitingConfirmation?: boolean;
     abletonTracks?: Array<{
       trackName: string;
       nativeInstrument: string;
