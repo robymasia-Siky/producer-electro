@@ -26,11 +26,13 @@ import type {
   EnergyLevel,
   GeneratedPromptResult,
   GrooveFeel,
+  InstrumentFxOption,
   InstrumentRole,
   IntroStyle,
   KeyOption,
   LearnedExample,
   LyricSparkOption,
+  MixMasteringState,
   MoodOption,
   ProducerConfig,
   SelectedInstrument,
@@ -61,6 +63,8 @@ export interface ProducerChatResult {
     trackLength?: TrackLength;
     stemTarget?: StemLayerTarget;
     selectedInstruments?: SelectedInstrument[];
+    instrumentFx?: InstrumentFxOption[];
+    mixMastering?: MixMasteringState;
   };
   generatePrompt?: boolean;
   abletonTracks?: AbletonChatTrackPlan[];
@@ -97,6 +101,82 @@ export function extractJsonFromLlmText(raw: string): Record<string, unknown> | n
     }
   }
   return null;
+}
+
+function resolveSubGenreFromInput(
+  rawSubGenre: unknown,
+  userMessage: string
+): SubGenre | undefined {
+  const allSubs = Object.keys(GENRE_DATABASE) as SubGenre[];
+  const sortedSubs = [...allSubs].sort((a, b) => b.length - a.length);
+
+  if (typeof rawSubGenre === 'string' && rawSubGenre.trim()) {
+    const q = rawSubGenre.trim().toLowerCase();
+    const exact = sortedSubs.find((s) => s.toLowerCase() === q);
+    if (exact) return exact;
+    const partial = sortedSubs.find((s) => s.toLowerCase().includes(q) || q.includes(s.toLowerCase()));
+    if (partial) return partial;
+  }
+
+  const msgLower = userMessage.toLowerCase();
+  const fromMsg = sortedSubs.find((s) => msgLower.includes(s.toLowerCase()));
+  if (fromMsg) return fromMsg;
+
+  if (/\bpsytrance\b/i.test(msgLower)) return 'Psytrance (Full-On)';
+  if (/\bacid techno\b/i.test(msgLower)) return 'Acid Techno';
+  if (/\bdeep house\b/i.test(msgLower)) return 'Deep House';
+  if (/\bafro house\b/i.test(msgLower)) return 'Afro House';
+  if (/\btech house\b/i.test(msgLower)) return 'Tech House';
+  if (/\bdub techno\b/i.test(msgLower)) return 'Dub Techno';
+  if (/\bminimal\b/i.test(msgLower)) return 'Minimal Techno';
+  if (/\btechno\b/i.test(msgLower)) return 'Peak-Time / Driving Techno';
+  if (/\bhouse\b/i.test(msgLower)) return 'Chicago / Classic House';
+  if (/\btrance\b/i.test(msgLower)) return 'Uplifting Trance';
+  if (/\bdub\b/i.test(msgLower)) return 'Classic Roots Dub';
+  return undefined;
+}
+
+function buildGenreFxAndMix(
+  subGenre: SubGenre,
+  baseMix: MixMasteringState
+): { instrumentFx: InstrumentFxOption[]; mixMastering: MixMasteringState } {
+  const mainGenre = GENRE_DATABASE[subGenre].mainGenre;
+  const mix: MixMasteringState = structuredClone(baseMix);
+  mix.subMono = { enabled: true, value: 'Mono <120Hz' };
+
+  if (subGenre.toLowerCase().includes('dub') || mainGenre === 'Dub') {
+    mix.sidechain = { enabled: true, value: 'Offbeat Dub Duck' };
+    mix.reverbEngine = { enabled: true, value: 'Spring Dub Tank' };
+    mix.delayMatrix = { enabled: true, value: 'Dub Feedback Oscillation' };
+    return {
+      instrumentFx: ['Dub Spring Tank', 'Tape Wobble', 'Ping-Pong Delay'],
+      mixMastering: mix,
+    };
+  }
+  if (subGenre === 'Melodic Techno' || subGenre === 'Progressive House' || mainGenre === 'Trance') {
+    mix.sidechain = { enabled: true, value: 'Classic 4/4 Pump' };
+    mix.reverbEngine = { enabled: true, value: 'Massive Shimmer Hall' };
+    mix.delayMatrix = { enabled: true, value: 'Dotted-8th Ping-Pong' };
+    return {
+      instrumentFx: ['Filter Sweep / LFO', 'Shimmer Wash', 'Ping-Pong Delay'],
+      mixMastering: mix,
+    };
+  }
+  if (mainGenre === 'Techno') {
+    mix.sidechain = { enabled: true, value: 'Classic 4/4 Pump' };
+    mix.kickCharacter = { enabled: true, value: 'Punchy 909' };
+    mix.reverbEngine = { enabled: true, value: 'Tight Club Room' };
+    return {
+      instrumentFx: ['Filter Sweep / LFO', 'Sidechain Gate', 'Acid Resonance'],
+      mixMastering: mix,
+    };
+  }
+  mix.sidechain = { enabled: true, value: 'Subtle Glue' };
+  mix.reverbEngine = { enabled: true, value: 'Vintage Plate' };
+  return {
+    instrumentFx: ['Chorus Analog Ensemble', 'Filter Sweep / LFO'],
+    mixMastering: mix,
+  };
 }
 
 export class LocalLlmClient {
@@ -930,22 +1010,42 @@ If the user is only asking a question without asking to change settings or build
 
       if (!parsed) {
         if (wantsGenerateIntent) {
-          const fallbackPatch: ProducerChatResult['rackPatch'] = {
-            selectedInstruments: buildSmartInstrumentSelection(config),
+          const detectedSub = resolveSubGenreFromInput(undefined, lastUser) ?? config.subGenre;
+          const spec = GENRE_DATABASE[detectedSub];
+          const fxAndMix = buildGenreFxAndMix(detectedSub, config.mixMastering);
+          const merged: ProducerConfig = {
+            ...config,
+            mainGenre: spec.mainGenre,
+            subGenre: detectedSub,
+            bpm: spec.bpmRange.recommended,
+            key: spec.defaultKey,
+            groove: spec.defaultGroove,
+            moods: [...spec.suggestedMoods.slice(0, 3)],
+            instrumentFx: fxAndMix.instrumentFx,
+            mixMastering: fxAndMix.mixMastering,
             introStyle: 'auto',
           };
-          if (!config.concept.trim()) {
-            const spec = GENRE_DATABASE[config.subGenre];
-            fallbackPatch.concept = `${config.subGenre} late-night studio session with ${spec.soundDesignDNA}`;
-          }
+          const fallbackPatch: ProducerChatResult['rackPatch'] = {
+            mainGenre: spec.mainGenre,
+            subGenre: detectedSub,
+            bpm: spec.bpmRange.recommended,
+            key: spec.defaultKey,
+            groove: spec.defaultGroove,
+            moods: [...spec.suggestedMoods.slice(0, 3)],
+            selectedInstruments: buildSmartInstrumentSelection(merged),
+            instrumentFx: fxAndMix.instrumentFx,
+            mixMastering: fxAndMix.mixMastering,
+            introStyle: 'auto',
+            concept: `${detectedSub} late-night studio session with ${spec.soundDesignDNA}`,
+          };
           return {
-            reply: `Ho configurato strumenti, tema e apertura su ${config.subGenre} (${config.bpm} BPM) e ho inviato il prompt al generatore sulla destra.`,
+            reply: `Ho selezionato ${detectedSub} (${spec.bpmRange.recommended} BPM, ${spec.defaultKey}), scelto gli strumenti, impostato FX/Mix e inviato il prompt al generatore sulla destra.`,
             rackPatch: fallbackPatch,
             generatePrompt: true,
           };
         }
         return {
-          reply: rawText.trim() || `Richiesta ricevuta ("${lastUser.slice(0, 60)}"), ma il modello non ha restituito JSON valido.`,
+          reply: rawText.trim() || `Richiesta ricevuta ("${lastUser.slice(0, 60)}"), ma il modello non ha restuito JSON valido.`,
         };
       }
 
@@ -961,15 +1061,24 @@ If the user is only asking a question without asking to change settings or build
 
       const rackPatch: ProducerChatResult['rackPatch'] = rawPatch || wantsGenerateIntent ? {} : undefined;
       if (rackPatch) {
-        if (rawPatch) {
-          if (typeof rawPatch.subGenre === 'string' && rawPatch.subGenre in GENRE_DATABASE) {
-            const sub = rawPatch.subGenre as SubGenre;
-            rackPatch.subGenre = sub;
-            rackPatch.mainGenre = GENRE_DATABASE[sub].mainGenre;
-            if (typeof rawPatch.bpm !== 'number') {
-              rackPatch.bpm = GENRE_DATABASE[sub].bpmRange.recommended;
-            }
+        const shouldGenerate = Boolean(parsed.generatePrompt) || wantsGenerateIntent;
+        const resolvedSub = resolveSubGenreFromInput(rawPatch?.subGenre, lastUser);
+        if (resolvedSub) {
+          const spec = GENRE_DATABASE[resolvedSub];
+          rackPatch.subGenre = resolvedSub;
+          rackPatch.mainGenre = spec.mainGenre;
+          if (typeof rawPatch?.bpm !== 'number') {
+            rackPatch.bpm = spec.bpmRange.recommended;
           }
+          if (typeof rawPatch?.key !== 'string' || !rawPatch.key.trim()) {
+            rackPatch.key = spec.defaultKey;
+          }
+          if (typeof rawPatch?.groove !== 'string') {
+            rackPatch.groove = spec.defaultGroove;
+          }
+        }
+
+        if (rawPatch) {
           if (typeof rawPatch.bpm === 'number' && rawPatch.bpm >= 65 && rawPatch.bpm <= 190) {
             rackPatch.bpm = Math.round(rawPatch.bpm);
           }
@@ -1051,24 +1160,38 @@ If the user is only asking a question without asking to change settings or build
           }
         }
 
-        const shouldGenerate = Boolean(parsed.generatePrompt) || wantsGenerateIntent;
+        if (!rackPatch.vocalMode) {
+          if (/\b(vocal|vocals|voce|cantat|lyrics|testo)\b/i.test(lastUser)) {
+            rackPatch.vocalMode = 'hooks';
+          } else if (/\b(strumental|instrumental|senza voce)\b/i.test(lastUser)) {
+            rackPatch.vocalMode = 'instrumental';
+          }
+        }
+
+        const effectiveSub = rackPatch.subGenre ?? config.subGenre;
+        if (shouldGenerate || resolvedSub) {
+          const fxAndMix = buildGenreFxAndMix(effectiveSub, config.mixMastering);
+          rackPatch.instrumentFx = fxAndMix.instrumentFx;
+          rackPatch.mixMastering = fxAndMix.mixMastering;
+        }
+
         const mergedForSelection: ProducerConfig = {
           ...config,
           ...rackPatch,
         };
 
         if (
-          shouldGenerate &&
+          (shouldGenerate || resolvedSub) &&
           (!rackPatch.selectedInstruments || rackPatch.selectedInstruments.length === 0)
         ) {
           rackPatch.selectedInstruments = buildSmartInstrumentSelection(mergedForSelection);
         }
-        if (shouldGenerate && !rackPatch.moods && rackPatch.subGenre) {
-          rackPatch.moods = [...GENRE_DATABASE[rackPatch.subGenre].suggestedMoods.slice(0, 3)];
+        if ((shouldGenerate || resolvedSub) && !rackPatch.moods) {
+          rackPatch.moods = [...GENRE_DATABASE[effectiveSub].suggestedMoods.slice(0, 3)];
         }
-        if (shouldGenerate && !rackPatch.concept && !config.concept.trim()) {
-          const spec = GENRE_DATABASE[mergedForSelection.subGenre];
-          rackPatch.concept = `${mergedForSelection.subGenre} late-night studio session with ${spec.soundDesignDNA}`;
+        if (shouldGenerate && !rackPatch.concept) {
+          const spec = GENRE_DATABASE[effectiveSub];
+          rackPatch.concept = `${effectiveSub} late-night studio session with ${spec.soundDesignDNA}`;
         }
         if (shouldGenerate && !rackPatch.introStyle) {
           rackPatch.introStyle = 'auto';
