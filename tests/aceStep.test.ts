@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   buildAceStepRequestBody,
   extractAudioFromMultipartMixed,
+  parseAceStepPropsInventory,
   sanitizeOutputFilename,
 } from '../electron/acestep/multipartParser.ts';
 import {
@@ -419,4 +420,23 @@ test('buildAceStepRequestBody enforces instrumental sentinel and preserveCaption
   assert.equal(req.lyrics, '[Instrumental]');
   assert.equal(req.vocal_language, 'unknown');
   assert.equal(req.use_cot_caption, false);
+});
+
+test('parseAceStepPropsInventory parses nested models and embedding key from live ace-server /props', () => {
+  const parsed = parseAceStepPropsInventory({
+    version: '2bc5143',
+    models: {
+      lm: ['acestep-5Hz-lm-1.7B-Q8_0.gguf'],
+      embedding: ['Qwen3-Embedding-0.6B-Q8_0.gguf'],
+      dit: ['acestep-v15-base-Q5_K_M.gguf', 'acestep-v15-turbo-Q8_0.gguf'],
+      vae: ['vae-BF16.gguf'],
+    },
+    adapters: ['my_techno_lora'],
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.hasSynthCore, true);
+  assert.equal(parsed.hasTurboModel, true);
+  assert.equal(parsed.hasBaseModel, true);
+  assert.deepEqual(parsed.textEnc, ['Qwen3-Embedding-0.6B-Q8_0.gguf']);
+  assert.deepEqual(parsed.adapters, ['my_techno_lora']);
 });

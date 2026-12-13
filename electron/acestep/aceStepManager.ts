@@ -6,6 +6,7 @@ import { app } from 'electron';
 import {
   buildAceStepRequestBody,
   extractAudioFromMultipartMixed,
+  parseAceStepPropsInventory,
   sanitizeOutputFilename,
 } from './multipartParser.ts';
 import type {
@@ -257,28 +258,8 @@ export class AceStepManager {
     try {
       const res = await fetch(`${this.endpoint}/props`);
       if (!res.ok) return null;
-      const data = (await res.json()) as {
-        dit?: string[];
-        lm?: string[];
-        text_enc?: string[];
-        vae?: string[];
-        adapters?: string[];
-      };
-      const dit = Array.isArray(data.dit) ? data.dit : [];
-      const lm = Array.isArray(data.lm) ? data.lm : [];
-      const textEnc = Array.isArray(data.text_enc) ? data.text_enc : [];
-      const vae = Array.isArray(data.vae) ? data.vae : [];
-      const adapters = Array.isArray(data.adapters) ? data.adapters : [];
-      return {
-        dit,
-        lm,
-        textEnc,
-        vae,
-        adapters,
-        hasTurboModel: dit.some((d) => d.toLowerCase().includes('turbo')),
-        hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
-        hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
-      };
+      const data = await res.json();
+      return parseAceStepPropsInventory(data);
     } catch {
       return null;
     }
@@ -289,18 +270,22 @@ export class AceStepManager {
     const running = await this.isServerHealthy();
     const diskInventory = this.scanModelsOnDisk();
     const liveInventory = running ? await this.fetchLiveProps() : null;
+    const dit = liveInventory?.dit?.length ? liveInventory.dit : diskInventory.dit;
+    const lm = liveInventory?.lm?.length ? liveInventory.lm : diskInventory.lm;
+    const textEnc = liveInventory?.textEnc?.length ? liveInventory.textEnc : diskInventory.textEnc;
+    const vae = liveInventory?.vae?.length ? liveInventory.vae : diskInventory.vae;
     const adapters = Array.from(
       new Set([...(diskInventory.adapters || []), ...(liveInventory?.adapters || [])])
     ).sort((a, b) => a.localeCompare(b));
     const models: AceStepModelInventory = {
-      dit: liveInventory?.dit?.length ? liveInventory.dit : diskInventory.dit,
-      lm: liveInventory?.lm?.length ? liveInventory.lm : diskInventory.lm,
-      textEnc: liveInventory?.textEnc?.length ? liveInventory.textEnc : diskInventory.textEnc,
-      vae: liveInventory?.vae?.length ? liveInventory.vae : diskInventory.vae,
+      dit,
+      lm,
+      textEnc,
+      vae,
       adapters,
-      hasTurboModel: liveInventory?.hasTurboModel ?? diskInventory.hasTurboModel,
-      hasBaseModel: liveInventory?.hasBaseModel ?? diskInventory.hasBaseModel,
-      hasSynthCore: liveInventory?.hasSynthCore ?? diskInventory.hasSynthCore,
+      hasTurboModel: dit.some((d) => d.toLowerCase().includes('turbo')),
+      hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
+      hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
     };
 
     return {

@@ -1,7 +1,10 @@
 /**
  * Pure parsers and request builders for ServeurpersoCom/acestep.cpp (ace-server)
  */
-import type { AceStepGeneratePayload } from '../../src/types/acestep.ts';
+import type {
+  AceStepGeneratePayload,
+  AceStepModelInventory,
+} from '../../src/types/acestep.ts';
 
 const VOCAL_LANG_MAP: Record<string, string> = {
   English: 'en',
@@ -164,4 +167,51 @@ export function sanitizeOutputFilename(trackTitle: string, taskType: string): st
     .slice(0, 40) || 'producer_electro_track';
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   return `${clean}_${taskType}_${stamp}.wav`;
+}
+
+/**
+ * Parses `/props` JSON returned by `acestep.cpp` (`ace-server`), supporting both
+ * nested `{ models: { dit, lm, embedding, vae }, adapters }` and flat legacy schemas.
+ */
+export function parseAceStepPropsInventory(
+  rawData: unknown
+): Partial<AceStepModelInventory> | null {
+  if (!rawData || typeof rawData !== 'object') return null;
+  const data = rawData as {
+    models?: {
+      dit?: unknown;
+      lm?: unknown;
+      embedding?: unknown;
+      text_enc?: unknown;
+      vae?: unknown;
+      adapters?: unknown;
+    };
+    dit?: unknown;
+    lm?: unknown;
+    embedding?: unknown;
+    text_enc?: unknown;
+    vae?: unknown;
+    adapters?: unknown;
+  };
+
+  const scope = data.models && typeof data.models === 'object' ? data.models : data;
+  const toStringList = (val: unknown): string[] =>
+    Array.isArray(val) ? val.filter((v): v is string => typeof v === 'string') : [];
+
+  const dit = toStringList(scope.dit);
+  const lm = toStringList(scope.lm);
+  const textEnc = toStringList(scope.embedding ?? scope.text_enc ?? data.text_enc);
+  const vae = toStringList(scope.vae);
+  const adapters = toStringList(data.adapters ?? scope.adapters);
+
+  return {
+    dit,
+    lm,
+    textEnc,
+    vae,
+    adapters,
+    hasTurboModel: dit.some((d) => d.toLowerCase().includes('turbo')),
+    hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
+    hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
+  };
 }
