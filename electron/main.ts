@@ -164,8 +164,9 @@ ipcMain.handle('window:close', () => {
 });
 ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
 ipcMain.handle('app:reload', () => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.reloadIgnoringCache();
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  if (win && !win.isDestroyed()) {
+    win.webContents.reloadIgnoringCache();
     return { ok: true };
   }
   return { ok: false };

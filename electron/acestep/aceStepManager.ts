@@ -70,6 +70,31 @@ function findCudaToolkitRoot(): string | null {
   return null;
 }
 
+function findFileRecursive(rootDir: string, targetName: string): string | null {
+  if (!fs.existsSync(rootDir)) return null;
+  const targetLower = targetName.toLowerCase();
+  const stack = [rootDir];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isFile() && entry.name.toLowerCase() === targetLower) {
+        return full;
+      }
+      if (entry.isDirectory()) {
+        stack.push(full);
+      }
+    }
+  }
+  return null;
+}
+
 export class AceStepManager {
   private host = '127.0.0.1';
   private port = 8085;
@@ -784,7 +809,7 @@ export class AceStepManager {
               Math.max(currentPct, Math.round(opts.basePct + (inner / 100) * (opts.maxPct - opts.basePct)))
             );
           } else if (
-            /\.(cpp|cc|c|cu|h|exe|dll|obj|lib)\b/i.test(line) ||
+            /\.(cpp|cc|c|cu|h|exe|dll|obj|lib|vcxproj)\b/i.test(line) ||
             /Building|Linking|Configuring|Cloning/i.test(line)
           ) {
             currentPct = Math.min(opts.maxPct - 1, currentPct + 1);
@@ -899,22 +924,34 @@ export class AceStepManager {
       });
 
       const buildDir = path.join(srcDir, 'build');
-      const cmdScript =
-        process.platform === 'win32'
-          ? `call "${vcvars}" && cmake -S "${srcDir}" -B "${buildDir}" ${gpuFlag} && cmake --build "${buildDir}" --config Release --target ace-server -j %NUMBER_OF_PROCESSORS%`
-          : `cmake -S "${srcDir}" -B "${buildDir}" -DCMAKE_BUILD_TYPE=Release && cmake --build "${buildDir}" --target ace-server -j 4`;
+      const batPath = path.join(baseDir, `build-acestep-${Date.now()}.cmd`);
 
       if (process.platform === 'win32') {
-        await this.runStreamingCommand('cmd.exe', ['/c', cmdScript], {
-          timeoutMs: 600_000,
-          basePct: 40,
-          maxPct: 95,
-          stepLabel: `Compilazione ${backendLabel}`,
-          fallbackMessage: `Compilazione ace-server (${backendLabel})...`,
-          onProgress,
-        });
+        const batLines = [
+          '@echo off',
+          `call "${vcvars}"`,
+          'if errorlevel 1 exit /b 1',
+          `cmake -S "${srcDir}" -B "${buildDir}" ${gpuFlag}`,
+          'if errorlevel 1 exit /b 1',
+          `cmake --build "${buildDir}" --config Release --target ace-server -j %NUMBER_OF_PROCESSORS%`,
+          'if errorlevel 1 exit /b 1',
+        ];
+        await fs.promises.writeFile(batPath, `${batLines.join('\r\n')}\r\n`, 'utf8');
+        try {
+          await this.runStreamingCommand('cmd.exe', ['/c', batPath], {
+            timeoutMs: 600_000,
+            basePct: 40,
+            maxPct: 95,
+            stepLabel: `Compilazione ${backendLabel}`,
+            fallbackMessage: `Compilazione ace-server (${backendLabel})...`,
+            onProgress,
+          });
+        } finally {
+          await fs.promises.unlink(batPath).catch(() => {});
+        }
       } else {
-        await this.runStreamingCommand('sh', ['-c', cmdScript], {
+        const shScript = `cmake -S "${srcDir}" -B "${buildDir}" -DCMAKE_BUILD_TYPE=Release && cmake --build "${buildDir}" --target ace-server -j 4`;
+        await this.runStreamingCommand('sh', ['-c', shScript], {
           timeoutMs: 600_000,
           basePct: 40,
           maxPct: 95,
@@ -924,11 +961,16 @@ export class AceStepManager {
         });
       }
 
-      const builtBin = path.join(buildDir, 'Release', process.platform === 'win32' ? 'ace-server.exe' : 'ace-server');
-      const altBuiltBin = path.join(buildDir, process.platform === 'win32' ? 'ace-server.exe' : 'ace-server');
-      const sourceBin = fs.existsSync(builtBin) ? builtBin : altBuiltBin;
-      if (!fs.existsSync(sourceBin)) {
-        return { ok: false, error: 'Compilazione completata ma ace-server.exe non trovato.' };
+      const binName = process.platform === 'win32' ? 'ace-server.exe' : 'ace-server';
+      const builtBin = path.join(buildDir, 'Release', binName);
+      const altBuiltBin = path.join(buildDir, binName);
+      const sourceBin = fs.existsSync(builtBin)
+        ? builtBin
+        : fs.existsSync(altBuiltBin)
+        ? altBuiltBin
+        : findFileRecursive(buildDir, binName);
+      if (!sourceBin || !fs.existsSync(sourceBin)) {
+        return { ok: false, error: 'Compilazione completata ma ace-server.exe non trovato in build.' };
       }
 
       onProgress?.({

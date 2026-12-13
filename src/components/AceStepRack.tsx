@@ -804,6 +804,12 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           </div>
         )}
 
+        {errorMsg && (
+          <div className="rounded-lg bg-rose-500/15 border border-rose-500/45 px-3.5 py-2 text-xs text-rose-200 font-medium">
+            {errorMsg}
+          </div>
+        )}
+
         {/* Output Destination Folder Picker (Persisted) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E2433] text-xs">
           <div className="flex items-center gap-2 text-slate-300 truncate max-w-full">
