@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -666,9 +666,21 @@ export class AceStepManager {
       }
 
       const totalBytes = pending.reduce((sum, p) => sum + p.size, 0) || 1;
+      const totalMb = Number((totalBytes / (1024 * 1024)).toFixed(1));
       let downloaded = 0;
+      let lastEmitAt = 0;
 
-      for (const item of pending) {
+      onProgress?.({
+        scope: 'download',
+        pct: 1,
+        downloadedMb: 0,
+        totalMb,
+        stepLabel: 'Scaricamento Modelli GGUF',
+        message: `Avvio download ${pending.length} file GGUF (${totalMb} MB)...`,
+      });
+
+      for (let fileIdx = 0; fileIdx < pending.length; fileIdx++) {
+        const item = pending[fileIdx];
         const dest = path.join(modelsDir, item.file);
         const tmpDest = `${dest}.part`;
         const res = await fetch(`${HF_REPO_BASE}/${item.file}`, { redirect: 'follow' });
@@ -689,12 +701,20 @@ export class AceStepManager {
               if (!ok) stream.once('drain', resolveWrite);
             });
             downloaded += value.byteLength;
+            const now = Date.now();
             const pct = Math.min(99, Math.round((downloaded / totalBytes) * 100));
-            onProgress?.({
-              scope: 'download',
-              pct,
-              message: `Scaricamento ${item.file} (${pct}%)...`,
-            });
+            if (now - lastEmitAt >= 120 || pct >= 99) {
+              lastEmitAt = now;
+              const dlMb = Number((downloaded / (1024 * 1024)).toFixed(1));
+              onProgress?.({
+                scope: 'download',
+                pct,
+                downloadedMb: dlMb,
+                totalMb,
+                stepLabel: `File ${fileIdx + 1}/${pending.length}: ${item.file}`,
+                message: `Scaricamento ${item.file} — ${dlMb} / ${totalMb} MB (${pct}%)`,
+              });
+            }
           }
         }
         await new Promise<void>((resolveEnd, rejectEnd) => {
@@ -703,7 +723,15 @@ export class AceStepManager {
         await fs.promises.rename(tmpDest, dest);
       }
 
-      onProgress?.({ scope: 'download', pct: 100, message: 'Modelli GGUF scaricati e pronti!' });
+      onProgress?.({
+        scope: 'download',
+        pct: 100,
+        completed: true,
+        downloadedMb: totalMb,
+        totalMb,
+        stepLabel: 'Download Completato',
+        message: '✔ Modelli GGUF scaricati e verificati su disco!',
+      });
       return { ok: true };
     } catch (err) {
       return {
@@ -713,11 +741,105 @@ export class AceStepManager {
     }
   }
 
+  private runStreamingCommand(
+    cmd: string,
+    args: string[],
+    opts: {
+      timeoutMs: number;
+      basePct: number;
+      maxPct: number;
+      stepLabel: string;
+      fallbackMessage: string;
+      onProgress?: (ev: AceStepProgressEvent) => void;
+    }
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const child = spawn(cmd, args, { windowsHide: true });
+      let currentPct = opts.basePct;
+      let lastTail = '';
+      let settled = false;
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          try {
+            child.kill();
+          } catch {
+            // ignore
+          }
+          reject(new Error(`Timeout comando (${Math.round(opts.timeoutMs / 1000)}s)`));
+        }
+      }, opts.timeoutMs);
+
+      const onData = (buf: Buffer) => {
+        const text = buf.toString('utf8');
+        const lines = text.split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean);
+        for (const line of lines) {
+          lastTail = line.slice(0, 140);
+          const pctMatch = line.match(/(?:\[\s*(\d{1,3})%\]|Receiving objects:\s*(\d{1,3})%|Resolving deltas:\s*(\d{1,3})%)/);
+          if (pctMatch) {
+            const inner = Number(pctMatch[1] || pctMatch[2] || pctMatch[3] || 0);
+            currentPct = Math.min(
+              opts.maxPct,
+              Math.max(currentPct, Math.round(opts.basePct + (inner / 100) * (opts.maxPct - opts.basePct)))
+            );
+          } else if (
+            /\.(cpp|cc|c|cu|h|exe|dll|obj|lib)\b/i.test(line) ||
+            /Building|Linking|Configuring|Cloning/i.test(line)
+          ) {
+            currentPct = Math.min(opts.maxPct - 1, currentPct + 1);
+          }
+          opts.onProgress?.({
+            scope: 'setup',
+            pct: currentPct,
+            stepLabel: opts.stepLabel,
+            message: `${opts.stepLabel}: ${lastTail || opts.fallbackMessage}`,
+          });
+        }
+      };
+
+      child.stdout?.on('data', onData);
+      child.stderr?.on('data', onData);
+
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      });
+
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
+        if (code === 0) {
+          opts.onProgress?.({
+            scope: 'setup',
+            pct: opts.maxPct,
+            stepLabel: opts.stepLabel,
+            message: `${opts.stepLabel} completato.`,
+          });
+          resolve();
+        } else {
+          reject(new Error(lastTail || `Comando fallito (exit ${code})`));
+        }
+      });
+    });
+  }
+
   async setupEngine(
     onProgress?: (ev: AceStepProgressEvent) => void
   ): Promise<{ ok: boolean; binaryPath?: string; backend?: string; error?: string }> {
     const existing = this.findBinary();
     if (existing) {
+      onProgress?.({
+        scope: 'setup',
+        pct: 100,
+        completed: true,
+        stepLabel: 'Binario C++',
+        message: '✔ Binario ace-server già installato e pronto!',
+      });
       return { ok: true, binaryPath: existing };
     }
 
@@ -728,15 +850,31 @@ export class AceStepManager {
     await fs.promises.mkdir(binDir, { recursive: true });
 
     try {
-      onProgress?.({ scope: 'setup', pct: 15, message: 'Clonazione repository ServeurpersoCom/acestep.cpp...' });
+      onProgress?.({
+        scope: 'setup',
+        pct: 5,
+        stepLabel: 'Clone Repository',
+        message: 'Clonazione ServeurpersoCom/acestep.cpp...',
+      });
       if (!fs.existsSync(path.join(srcDir, '.git'))) {
-        await new Promise<void>((resolve, reject) => {
-          execFile(
-            'git',
-            ['clone', '--recurse-submodules', '--depth', '1', 'https://github.com/ServeurpersoCom/acestep.cpp.git', srcDir],
-            { timeout: 300_000, windowsHide: true },
-            (err, _out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())
-          );
+        await this.runStreamingCommand(
+          'git',
+          ['clone', '--progress', '--recurse-submodules', '--depth', '1', 'https://github.com/ServeurpersoCom/acestep.cpp.git', srcDir],
+          {
+            timeoutMs: 300_000,
+            basePct: 5,
+            maxPct: 38,
+            stepLabel: 'Download Sorgenti C++',
+            fallbackMessage: 'Scaricamento sorgenti e submoduli GGML...',
+            onProgress,
+          }
+        );
+      } else {
+        onProgress?.({
+          scope: 'setup',
+          pct: 38,
+          stepLabel: 'Sorgenti C++',
+          message: 'Sorgenti acestep.cpp già clonati.',
         });
       }
 
@@ -755,8 +893,9 @@ export class AceStepManager {
 
       onProgress?.({
         scope: 'setup',
-        pct: 45,
-        message: `Configurazione CMake (${backendLabel})...`,
+        pct: 40,
+        stepLabel: `Build ${backendLabel}`,
+        message: `Configurazione CMake (${backendLabel}) e compilazione ace-server...`,
       });
 
       const buildDir = path.join(srcDir, 'build');
@@ -765,29 +904,25 @@ export class AceStepManager {
           ? `call "${vcvars}" && cmake -S "${srcDir}" -B "${buildDir}" ${gpuFlag} && cmake --build "${buildDir}" --config Release --target ace-server -j %NUMBER_OF_PROCESSORS%`
           : `cmake -S "${srcDir}" -B "${buildDir}" -DCMAKE_BUILD_TYPE=Release && cmake --build "${buildDir}" --target ace-server -j 4`;
 
-      onProgress?.({
-        scope: 'setup',
-        pct: 65,
-        message: `Compilazione ace-server (${backendLabel}) in corso...`,
-      });
-
-      await new Promise<void>((resolve, reject) => {
-        if (process.platform === 'win32') {
-          execFile(
-            'cmd.exe',
-            ['/c', cmdScript],
-            { timeout: 600_000, windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
-            (err, _out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())
-          );
-        } else {
-          execFile(
-            'sh',
-            ['-c', cmdScript],
-            { timeout: 600_000, maxBuffer: 10 * 1024 * 1024 },
-            (err, _out, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())
-          );
-        }
-      });
+      if (process.platform === 'win32') {
+        await this.runStreamingCommand('cmd.exe', ['/c', cmdScript], {
+          timeoutMs: 600_000,
+          basePct: 40,
+          maxPct: 95,
+          stepLabel: `Compilazione ${backendLabel}`,
+          fallbackMessage: `Compilazione ace-server (${backendLabel})...`,
+          onProgress,
+        });
+      } else {
+        await this.runStreamingCommand('sh', ['-c', cmdScript], {
+          timeoutMs: 600_000,
+          basePct: 40,
+          maxPct: 95,
+          stepLabel: `Compilazione ${backendLabel}`,
+          fallbackMessage: `Compilazione ace-server (${backendLabel})...`,
+          onProgress,
+        });
+      }
 
       const builtBin = path.join(buildDir, 'Release', process.platform === 'win32' ? 'ace-server.exe' : 'ace-server');
       const altBuiltBin = path.join(buildDir, process.platform === 'win32' ? 'ace-server.exe' : 'ace-server');
@@ -796,7 +931,13 @@ export class AceStepManager {
         return { ok: false, error: 'Compilazione completata ma ace-server.exe non trovato.' };
       }
 
-      // Copy ace-server binary + any DLLs from build output into binDir
+      onProgress?.({
+        scope: 'setup',
+        pct: 96,
+        stepLabel: 'Installazione Binario',
+        message: 'Copia binario ace-server e librerie DLL...',
+      });
+
       const sourceFolder = path.dirname(sourceBin);
       for (const f of fs.readdirSync(sourceFolder)) {
         if (f.endsWith('.exe') || f.endsWith('.dll') || f.endsWith('.so') || f === 'ace-server') {
@@ -805,12 +946,88 @@ export class AceStepManager {
       }
 
       const finalBin = path.join(binDir, path.basename(sourceBin));
-      onProgress?.({ scope: 'setup', pct: 100, message: `ace-server pronto (${backendLabel})!` });
+      onProgress?.({
+        scope: 'setup',
+        pct: 100,
+        completed: true,
+        stepLabel: 'Binario Pronto',
+        message: `✔ Binario ace-server (${backendLabel}) installato con successo!`,
+      });
       return { ok: true, binaryPath: finalBin, backend: backendLabel };
     } catch (err) {
       return {
         ok: false,
         error: err instanceof Error ? err.message : 'Errore compilazione ace-server',
+      };
+    }
+  }
+
+  async installAllRequired(
+    includeBase = false,
+    onProgress?: (ev: AceStepProgressEvent) => void
+  ): Promise<{ ok: boolean; status?: AceStepStatus; error?: string }> {
+    try {
+      // Phase 1: Compile/install ace-server binary (0% -> 45%)
+      const setupRes = await this.setupEngine((ev) => {
+        onProgress?.({
+          ...ev,
+          scope: 'setup',
+          pct: Math.min(45, Math.round((ev.pct / 100) * 45)),
+          completed: false,
+        });
+      });
+      if (!setupRes.ok) {
+        return { ok: false, error: setupRes.error || 'Installazione binario ace-server fallita.' };
+      }
+
+      // Phase 2: Download Core GGUF (+ Base GGUF if requested) (45% -> 92%)
+      const bundles: AceStepModelBundle[] = includeBase ? ['core', 'lego-base'] : ['core'];
+      const sliceWidth = Math.floor(47 / bundles.length);
+      for (let i = 0; i < bundles.length; i++) {
+        const b = bundles[i];
+        const offset = 45 + i * sliceWidth;
+        const dlRes = await this.downloadModels(b, (ev) => {
+          onProgress?.({
+            ...ev,
+            scope: 'download',
+            pct: Math.min(92, offset + Math.round((ev.pct / 100) * sliceWidth)),
+            completed: false,
+          });
+        });
+        if (!dlRes.ok) {
+          return { ok: false, error: dlRes.error || `Download bundle ${b} fallito.` };
+        }
+      }
+
+      // Phase 3: Start ace-server & verify live health (93% -> 100%)
+      onProgress?.({
+        scope: 'setup',
+        pct: 95,
+        stepLabel: 'Avvio & Verifica Server',
+        message: 'Avvio server ACE-Step in background e verifica modelli...',
+      });
+      const finalStatus = await this.restart();
+      if (!finalStatus.binaryFound || !finalStatus.models.hasSynthCore) {
+        return {
+          ok: false,
+          status: finalStatus,
+          error: 'Installazione terminata ma i file Core o ace-server non risultano completi su disco.',
+        };
+      }
+
+      onProgress?.({
+        scope: 'setup',
+        pct: 100,
+        completed: true,
+        stepLabel: 'Tutto Pronto',
+        message: '✔ Tutti i file ACE-Step scaricati e installati! Reload studio in corso...',
+      });
+
+      return { ok: true, status: finalStatus };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Errore installazione completa ACE-Step',
       };
     }
   }

@@ -163,6 +163,13 @@ ipcMain.handle('window:close', () => {
   mainWindow?.close();
 });
 ipcMain.handle('window:is-maximized', () => mainWindow?.isMaximized() ?? false);
+ipcMain.handle('app:reload', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.reloadIgnoringCache();
+    return { ok: true };
+  }
+  return { ok: false };
+});
 
 ipcMain.handle('ollama:status', () => ollamaManager.getStatus());
 ipcMain.handle('ollama:start', () => ollamaManager.start());
@@ -330,6 +337,13 @@ ipcMain.handle('acestep:download-models', (_event, bundle: AceStepModelBundle) =
 );
 ipcMain.handle('acestep:setup-engine', () =>
   aceStepManager.setupEngine((ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('acestep:install-all', (_event, includeBase?: boolean) =>
+  aceStepManager.installAllRequired(Boolean(includeBase), (ev) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('acestep:progress', ev);
     }

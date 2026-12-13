@@ -177,4 +177,8 @@ export interface AceStepProgressEvent {
   scope: 'download' | 'setup' | 'generate';
   pct: number;
   message: string;
+  stepLabel?: string;
+  completed?: boolean;
+  downloadedMb?: number;
+  totalMb?: number;
 }

@@ -192,6 +192,10 @@ export interface ElectronAPI {
   generateAceStepAudio: (payload: AceStepGeneratePayload) => Promise<AceStepGenerateResult>;
   downloadAceStepModels: (bundle: 'core' | 'lego-base' | 'lm') => Promise<{ ok: boolean; error?: string }>;
   setupAceStepEngine: () => Promise<{ ok: boolean; binaryPath?: string; backend?: string; error?: string }>;
+  installAllAceStep: (
+    includeBase?: boolean
+  ) => Promise<{ ok: boolean; status?: AceStepStatus; error?: string }>;
+  reloadApp: () => Promise<{ ok: boolean }>;
   pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
   pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;

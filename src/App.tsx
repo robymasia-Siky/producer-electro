@@ -136,9 +136,28 @@ const GENRE_AMBIENT_GLOW: Record<MainGenre, string> = {
   Fusion: 'from-sky-500/10 via-transparent to-transparent',
 };
 
+function consumePostReloadState(): { reopenAceStep: boolean; setupDone: boolean } {
+  try {
+    const raw = window.localStorage.getItem('pe_post_reload_state');
+    if (!raw) return { reopenAceStep: false, setupDone: false };
+    window.localStorage.removeItem('pe_post_reload_state');
+    const parsed = JSON.parse(raw) as { tab?: string; setupDoneAt?: number };
+    const recent = typeof parsed.setupDoneAt === 'number' && Date.now() - parsed.setupDoneAt < 60_000;
+    return {
+      reopenAceStep: recent && parsed.tab === 'acestep',
+      setupDone: recent,
+    };
+  } catch {
+    return { reopenAceStep: false, setupDone: false };
+  }
+}
+
 export default function App() {
+  const [postReloadFlags] = useState(() => consumePostReloadState());
   const [config, setConfig] = useState<ProducerConfig>(() => createInitialConfig());
-  const [activeTab, setActiveTab] = useState<RackTab>('genre');
+  const [activeTab, setActiveTab] = useState<RackTab>(() =>
+    postReloadFlags.reopenAceStep ? 'acestep' : 'genre'
+  );
   const [ollamaStatus, setOllamaStatus] = useState<OllamaStatus | null>(null);
   const [isOllamaModalOpen, setIsOllamaModalOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -773,6 +792,7 @@ export default function App() {
                 onWavGenerated={setLastAceStepWav}
                 onRequestGeneratePrompt={() => void handleGenerate()}
                 isGeneratingPrompt={isGenerating}
+                justReloadedAfterSetup={postReloadFlags.setupDone}
               />
             )}
           </div>

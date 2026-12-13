@@ -40,6 +40,7 @@ interface AceStepRackProps {
   onWavGenerated?: (info: { filePath: string; trackTitle: string }) => void;
   onRequestGeneratePrompt?: () => void;
   isGeneratingPrompt?: boolean;
+  justReloadedAfterSetup?: boolean;
 }
 
 const TASK_MODES: {
@@ -110,6 +111,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   onWavGenerated,
   onRequestGeneratePrompt,
   isGeneratingPrompt = false,
+  justReloadedAfterSetup = false,
 }) => {
   const [status, setStatus] = useState<AceStepStatus | null>(null);
   const [taskType, setTaskType] = useState<AceStepTaskType>('text2music');
@@ -162,11 +164,36 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   const [needsScriptUpdate, setNeedsScriptUpdate] = useState(false);
 
   const [busyAction, setBusyAction] = useState<
-    'generate' | 'download' | 'setup' | 'server' | 'ableton' | null
+    'generate' | 'download' | 'setup' | 'install-all' | 'server' | 'ableton' | null
   >(null);
   const [progress, setProgress] = useState<AceStepProgressEvent | null>(null);
+  const [setupCompletionMsg, setSetupCompletionMsg] = useState<string | null>(() =>
+    justReloadedAfterSetup
+      ? 'Tutti i file ACE-Step sono scaricati, installati e ricaricati. Puoi iniziare a creare in locale!'
+      : null
+  );
+  const [isReloadingStudio, setIsReloadingStudio] = useState(false);
   const [lastOutput, setLastOutput] = useState<AceStepGenerateResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const triggerStudioReload = useCallback(async (bannerText: string) => {
+    setSetupCompletionMsg(bannerText);
+    setIsReloadingStudio(true);
+    try {
+      window.localStorage.setItem(
+        'pe_post_reload_state',
+        JSON.stringify({ tab: 'acestep', setupDoneAt: Date.now() })
+      );
+    } catch {
+      // ignore storage failure
+    }
+    await new Promise((r) => setTimeout(r, 1400));
+    if (window.electronAPI?.reloadApp) {
+      await window.electronAPI.reloadApp();
+    } else {
+      window.location.reload();
+    }
+  }, []);
 
   const refreshStatus = useCallback(async () => {
     if (!window.electronAPI?.getAceStepStatus) return;
@@ -227,18 +254,80 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
     }
   };
 
+  const handleInstallAll = async () => {
+    if (!window.electronAPI?.installAllAceStep) return;
+    setBusyAction('install-all');
+    setErrorMsg(null);
+    setSetupCompletionMsg(null);
+    setProgress({
+      scope: 'setup',
+      pct: 2,
+      stepLabel: 'Preparazione Setup Completo',
+      message: 'Avvio installazione completa (ace-server C++ + Modelli Core GGUF)...',
+    });
+    try {
+      const res = await window.electronAPI.installAllAceStep(false);
+      const latest = await window.electronAPI.getAceStepStatus();
+      setStatus(latest);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Installazione completa ACE-Step non riuscita.');
+        setProgress(null);
+      } else {
+        setProgress({
+          scope: 'setup',
+          pct: 100,
+          completed: true,
+          stepLabel: 'Tutto Pronto',
+          message: '✔ Tutti i file necessari per ACE-Step sono stati scaricati e installati!',
+        });
+        await triggerStudioReload(
+          'Tutti i file ACE-Step scaricati e installati con successo! Ricarico l’app per iniziare subito a creare...'
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleSetupEngine = async () => {
     if (!window.electronAPI?.setupAceStepEngine) return;
     setBusyAction('setup');
     setErrorMsg(null);
-    setProgress({ scope: 'setup', pct: 5, message: 'Avvio installazione acestep.cpp...' });
+    setSetupCompletionMsg(null);
+    setProgress({
+      scope: 'setup',
+      pct: 5,
+      stepLabel: 'Setup Binario C++',
+      message: 'Avvio installazione acestep.cpp...',
+    });
     try {
       const res = await window.electronAPI.setupAceStepEngine();
-      if (!res.ok) setErrorMsg(res.error || 'Setup ace-server non riuscito.');
-      await refreshStatus();
+      const latest = await window.electronAPI.getAceStepStatus();
+      setStatus(latest);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Setup ace-server non riuscito.');
+        setProgress(null);
+      } else {
+        setProgress({
+          scope: 'setup',
+          pct: 100,
+          completed: true,
+          stepLabel: 'Binario Installato',
+          message: '✔ Binario ace-server.exe compilato e installato!',
+        });
+        if (latest.binaryFound && latest.models.hasSynthCore) {
+          if (!latest.running) await window.electronAPI.startAceStep();
+          await triggerStudioReload(
+            'Binario ace-server e Modelli Core pronti! Ricarico l’ambiente per iniziare a creare...'
+          );
+        } else {
+          setSetupCompletionMsg(
+            'Binario ace-server.exe installato! Ora scarica i Modelli Core (3.5 GB) per completare il setup.'
+          );
+        }
+      }
     } finally {
       setBusyAction(null);
-      setProgress(null);
     }
   };
 
@@ -246,14 +335,44 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
     if (!window.electronAPI?.downloadAceStepModels) return;
     setBusyAction('download');
     setErrorMsg(null);
-    setProgress({ scope: 'download', pct: 2, message: `Preparo download bundle ${bundle}...` });
+    setSetupCompletionMsg(null);
+    setProgress({
+      scope: 'download',
+      pct: 2,
+      stepLabel: `Download Bundle ${bundle.toUpperCase()}`,
+      message: `Preparo download modelli ${bundle}...`,
+    });
     try {
       const res = await window.electronAPI.downloadAceStepModels(bundle);
-      if (!res.ok) setErrorMsg(res.error || 'Download modelli non riuscito.');
-      await refreshStatus();
+      const latest = await window.electronAPI.getAceStepStatus();
+      setStatus(latest);
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Download modelli non riuscito.');
+        setProgress(null);
+      } else {
+        setProgress({
+          scope: 'download',
+          pct: 100,
+          completed: true,
+          stepLabel: 'Download Completato',
+          message: `✔ Modelli "${bundle}" scaricati e verificati su disco!`,
+        });
+        if (latest.binaryFound && latest.models.hasSynthCore) {
+          if (latest.running) {
+            await window.electronAPI.stopAceStep();
+          }
+          await window.electronAPI.startAceStep();
+          await triggerStudioReload(
+            `Download e installazione "${bundle}" completati! Ricarico studio per attivare subito i modelli...`
+          );
+        } else {
+          setSetupCompletionMsg(
+            `Modelli "${bundle}" scaricati! Ora clicca "Installa Binario C++" per avviare la sintesi locale.`
+          );
+        }
+      }
     } finally {
       setBusyAction(null);
-      setProgress(null);
     }
   };
 
@@ -436,44 +555,64 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
             <span
-              className={`px-2 py-0.5 rounded border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
                 status?.binaryFound
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                   : 'bg-slate-900 border-slate-700 text-slate-400'
               }`}
             >
-              ace-server: {status?.binaryFound ? 'OK' : 'Assente'}
+              {status?.binaryFound && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
+              ace-server: {status?.binaryFound ? 'Installato' : 'Assente'}
             </span>
             <span
-              className={`px-2 py-0.5 rounded border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
                 hasCore
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                   : 'bg-slate-900 border-slate-700 text-slate-400'
               }`}
             >
-              Core GGUF (Turbo+VAE+Emb): {hasCore ? 'OK' : 'Mancante'}
+              {hasCore && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
+              Core GGUF (Turbo+VAE+Emb): {hasCore ? 'Scaricato' : 'Mancante'}
             </span>
             <span
-              className={`px-2 py-0.5 rounded border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
                 hasBase
-                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                  ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 font-semibold'
                   : 'bg-slate-900 border-slate-700 text-slate-500'
               }`}
             >
-              Base (Lego/Extract/Complete): {hasBase ? 'OK' : 'Opzionale'}
+              {hasBase && <CheckCircle2 className="h-3 w-3 text-cyan-400" />}
+              Base (Lego/Extract/Complete): {hasBase ? 'Scaricato' : 'Opzionale'}
             </span>
             <span
-              className={`px-2 py-0.5 rounded border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
                 hasLm
-                  ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-300'
+                  ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300 font-semibold'
                   : 'bg-slate-900 border-slate-700 text-slate-500'
               }`}
             >
-              LM 5Hz: {hasLm ? 'OK' : 'Opzionale'}
+              {hasLm && <CheckCircle2 className="h-3 w-3 text-indigo-400" />}
+              LM 5Hz: {hasLm ? 'Scaricato' : 'Opzionale'}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(!status?.binaryFound || !hasCore) && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void handleInstallAll()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
+              >
+                {busyAction === 'install-all' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Installa Tutto ACE-Step (Binario + Core)
+              </button>
+            )}
+
             {!status?.binaryFound && (
               <button
                 type="button"
@@ -482,7 +621,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Wrench className="h-3.5 w-3.5" />
-                Installa Binario C++ (ace-server)
+                Solo Binario C++
               </button>
             )}
 
@@ -510,7 +649,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
-                Scarica Modelli Core (3.5 GB)
+                Solo Modelli Core (3.5 GB)
               </button>
             )}
 
@@ -539,6 +678,131 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
             )}
           </div>
         </div>
+
+        {/* Inline Setup & Download Progress Bar + Completion Checkmark */}
+        {progress && (progress.scope === 'setup' || progress.scope === 'download') && (
+          <div
+            className={`rounded-lg border p-3 space-y-2 ${
+              progress.completed
+                ? 'bg-emerald-500/10 border-emerald-500/50'
+                : 'bg-slate-900/90 border-cyan-500/40'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                {progress.completed ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Loader2 className="h-4 w-4 text-cyan-400 animate-spin shrink-0" />
+                )}
+                {progress.stepLabel && (
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-cyan-200 shrink-0">
+                    {progress.stepLabel}
+                  </span>
+                )}
+                <span className="text-slate-100 font-medium truncate">{progress.message}</span>
+              </div>
+              <div className="flex items-center gap-2 font-mono text-xs shrink-0">
+                {typeof progress.totalMb === 'number' && progress.totalMb > 0 && (
+                  <span className="text-slate-400">
+                    {progress.downloadedMb ?? 0} / {progress.totalMb} MB
+                  </span>
+                )}
+                <span className={progress.completed ? 'text-emerald-300 font-bold' : 'text-cyan-300 font-bold'}>
+                  {progress.pct}%
+                </span>
+              </div>
+            </div>
+            <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  progress.completed
+                    ? 'bg-emerald-400'
+                    : 'bg-gradient-to-r from-amber-400 via-cyan-400 to-emerald-400'
+                }`}
+                style={{ width: `${progress.pct}%` }}
+              />
+            </div>
+
+            {busyAction === 'install-all' && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] font-mono">
+                <div
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded border ${
+                    progress.pct >= 45
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : 'bg-slate-950/60 border-slate-800 text-amber-200'
+                  }`}
+                >
+                  {progress.pct >= 45 ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                  )}
+                  1. Compilazione ace-server
+                </div>
+                <div
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded border ${
+                    progress.pct >= 92
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : progress.pct >= 45
+                      ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-200'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  {progress.pct >= 92 ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : progress.pct >= 45 ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 text-center">•</span>
+                  )}
+                  2. Download Modelli Core
+                </div>
+                <div
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded border ${
+                    progress.pct === 100
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                      : progress.pct >= 92
+                      ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-200'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                  }`}
+                >
+                  {progress.pct === 100 ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : progress.pct >= 92 ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-400" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 text-center">•</span>
+                  )}
+                  3. Avvio Server &amp; Reload
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {setupCompletionMsg && (
+          <div className="rounded-lg bg-emerald-500/15 border border-emerald-400/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-200">
+            <div className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>{setupCompletionMsg}</span>
+            </div>
+            {status?.binaryFound && hasCore && !isReloadingStudio && (
+              <button
+                type="button"
+                onClick={() =>
+                  void triggerStudioReload(
+                    'Reload manuale studio per applicare tutti i file ACE-Step...'
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500 text-slate-950 font-bold text-[11px] hover:brightness-110 cursor-pointer"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Ricarica &amp; Inizia
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Output Destination Folder Picker (Persisted) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1E2433] text-xs">
@@ -1004,8 +1268,8 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
         </div>
       </div>
 
-      {/* Progress & Errors */}
-      {progress && (
+      {/* Generation Progress & Errors */}
+      {progress && progress.scope === 'generate' && (
         <div className="rounded-xl bg-slate-900/90 border border-emerald-500/35 p-3 space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-emerald-200 font-medium">{progress.message}</span>

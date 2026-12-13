@@ -11,6 +11,7 @@ export interface ElectronAPI {
   windowMaximize: () => Promise<boolean>;
   windowClose: () => Promise<void>;
   windowIsMaximized: () => Promise<boolean>;
+  reloadApp: () => Promise<{ ok: boolean }>;
   getOllamaStatus: () => Promise<unknown>;
   startOllama: () => Promise<unknown>;
   listModels: () => Promise<unknown>;
@@ -46,11 +47,22 @@ export interface ElectronAPI {
   generateAceStepAudio: (payload: unknown) => Promise<unknown>;
   downloadAceStepModels: (bundle: string) => Promise<unknown>;
   setupAceStepEngine: () => Promise<unknown>;
+  installAllAceStep: (includeBase?: boolean) => Promise<unknown>;
   pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
   pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
   saveAceStepWavAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
-  onAceStepProgress: (listener: (ev: { scope: string; pct: number; message: string }) => void) => () => void;
+  onAceStepProgress: (
+    listener: (ev: {
+      scope: string;
+      pct: number;
+      message: string;
+      stepLabel?: string;
+      completed?: boolean;
+      downloadedMb?: number;
+      totalMb?: number;
+    }) => void
+  ) => () => void;
   getAceStepTrainerStatus: () => Promise<unknown>;
   pickAceStepTrainingFiles: () => Promise<{ canceled: boolean; filePaths: string[] }>;
   pickAceStepTrainingFolder: () => Promise<{ canceled: boolean; dirPath?: string }>;
@@ -71,6 +83,7 @@ const api: ElectronAPI = {
   windowMaximize: () => ipcRenderer.invoke('window:maximize'),
   windowClose: () => ipcRenderer.invoke('window:close'),
   windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  reloadApp: () => ipcRenderer.invoke('app:reload'),
   getOllamaStatus: () => ipcRenderer.invoke('ollama:status'),
   startOllama: () => ipcRenderer.invoke('ollama:start'),
   listModels: () => ipcRenderer.invoke('ollama:models'),
@@ -103,12 +116,24 @@ const api: ElectronAPI = {
   generateAceStepAudio: (payload) => ipcRenderer.invoke('acestep:generate', payload),
   downloadAceStepModels: (bundle) => ipcRenderer.invoke('acestep:download-models', bundle),
   setupAceStepEngine: () => ipcRenderer.invoke('acestep:setup-engine'),
+  installAllAceStep: (includeBase) => ipcRenderer.invoke('acestep:install-all', includeBase),
   pickAceStepAudio: () => ipcRenderer.invoke('acestep:pick-audio'),
   pickAceStepOutputDir: () => ipcRenderer.invoke('acestep:pick-output-dir'),
   openAceStepOutputDir: (filePath) => ipcRenderer.invoke('acestep:open-output-dir', filePath),
   saveAceStepWavAs: (sourcePath) => ipcRenderer.invoke('acestep:save-wav-as', sourcePath),
   onAceStepProgress: (listener) => {
-    const handler = (_event: unknown, ev: { scope: string; pct: number; message: string }) => listener(ev);
+    const handler = (
+      _event: unknown,
+      ev: {
+        scope: string;
+        pct: number;
+        message: string;
+        stepLabel?: string;
+        completed?: boolean;
+        downloadedMb?: number;
+        totalMb?: number;
+      }
+    ) => listener(ev);
     ipcRenderer.on('acestep:progress', handler);
     return () => ipcRenderer.removeListener('acestep:progress', handler);
   },
