@@ -10,7 +10,7 @@ import os
 import torch
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-from peft import LoraConfig, AutoPeftModelForCausalLM, prepare_model_for_kbit_training
+from peft import LoraConfig, PeftModel, AutoPeftModelForCausalLM, prepare_model_for_kbit_training
 from trl import SFTConfig, SFTTrainer
 
 
@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--dataset", default="dataset/producer-master-qlora.jsonl", help="ChatML JSONL path")
     parser.add_argument("--epochs", type=int, default=3, help="Number of training epochs")
     parser.add_argument("--max-seq-len", type=int, default=1024, help="Max token length")
+    parser.add_argument("--fresh", action="store_true", help="Start from fresh LoRA weights instead of continuing existing producer-ai-pro adapter")
     args = parser.parse_args()
 
     if not torch.cuda.is_available():
@@ -109,25 +110,35 @@ def main():
     })
     print(f"[LORA] Target modules: {found_modules}")
 
-    lora_config = LoraConfig(
-        r=16,
-        lora_alpha=32,
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=found_modules or ["q_k_v_proj", "out_proj", "gate_proj", "up_proj", "down_proj"],
-    )
-
     adapter_dir = os.path.join("models", "producer-ai-pro-adapter")
     merged_dir = os.path.join("models", "producer-ai-pro-merged")
     os.makedirs("models", exist_ok=True)
+
+    existing_adapter_weights = os.path.join(adapter_dir, "adapter_model.safetensors")
+    continuing = (not args.fresh) and os.path.exists(existing_adapter_weights)
+
+    active_lora_config = None
+    if continuing:
+        print(f"[LORA] Carico l'adapter esistente da {adapter_dir} per CONTINUARE ad addestrare producer-ai-pro!")
+        model = PeftModel.from_pretrained(model, adapter_dir, is_trainable=True)
+        model.print_trainable_parameters()
+    else:
+        print("[LORA] Inizializzo nuovo adapter LoRA da zero...")
+        active_lora_config = LoraConfig(
+            r=16,
+            lora_alpha=32,
+            lora_dropout=0.05,
+            bias="none",
+            task_type="CAUSAL_LM",
+            target_modules=found_modules or ["q_k_v_proj", "out_proj", "gate_proj", "up_proj", "down_proj"],
+        )
 
     sft_args = SFTConfig(
         output_dir=adapter_dir,
         num_train_epochs=args.epochs,
         per_device_train_batch_size=1,
         gradient_accumulation_steps=8,
-        learning_rate=2e-4,
+        learning_rate=1e-4 if continuing else 2e-4,
         lr_scheduler_type="cosine",
         warmup_ratio=0.05,
         logging_steps=5,
@@ -145,7 +156,7 @@ def main():
         model=model,
         processing_class=tokenizer,
         train_dataset=dataset,
-        peft_config=lora_config,
+        peft_config=active_lora_config,
         args=sft_args,
     )
 
@@ -174,8 +185,9 @@ def main():
 
     modelfile_path = "Modelfile.producer-ai-pro"
     system_block = ""
-    if os.path.exists("Modelfile.producer-ai"):
-        with open("Modelfile.producer-ai", "r", encoding="utf-8") as base_mf:
+    source_mf = modelfile_path if os.path.exists(modelfile_path) else "Modelfile.producer-ai"
+    if os.path.exists(source_mf):
+        with open(source_mf, "r", encoding="utf-8") as base_mf:
             raw_mf = base_mf.read()
             sys_idx = raw_mf.find('SYSTEM """')
             if sys_idx != -1:
