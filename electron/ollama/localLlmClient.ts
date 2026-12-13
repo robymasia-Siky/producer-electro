@@ -133,9 +133,9 @@ export class LocalLlmClient {
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
           options: {
-            temperature: 0.82,
-            top_p: 0.92,
-            repeat_penalty: 1.18,
+            temperature: Math.min(1.04, Math.max(0.88, 0.9 + (config.sunoSettings?.weirdness ?? 25) / 500)),
+            top_p: 0.95,
+            repeat_penalty: 1.24,
             seed: Math.floor(Math.random() * 1_000_000),
             num_predict: 1400,
           },
@@ -522,9 +522,11 @@ export class LocalLlmClient {
     const timer = setTimeout(() => controller.abort(), 35_000);
 
     try {
-      const candidatePool = WORLD_INSTRUMENTS.slice(0, 120).map(
-        (i) => `${i.id}:${i.name}(${i.category})`
-      );
+      const creativeSeed = Math.floor(Math.random() * 1_000_000);
+      const shuffled = [...WORLD_INSTRUMENTS].sort(() => Math.random() - 0.5);
+      const candidatePool = shuffled
+        .slice(0, 150)
+        .map((i) => `${i.id}:${i.name}(${i.category})`);
       const res = await this.fetchImpl(`${this.endpoint}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -534,16 +536,23 @@ export class LocalLlmClient {
           stream: false,
           ...(isThinkingCapable ? { think: false } : {}),
           format: 'json',
-          options: { temperature: 0.55, num_predict: 500 },
+          options: {
+            temperature: 0.94,
+            top_p: 0.95,
+            repeat_penalty: 1.2,
+            seed: creativeSeed,
+            num_predict: 550,
+          },
           messages: [
             {
               role: 'system',
               content:
-                'You are an elite electronic music producer. Output ONLY valid JSON: {"instruments":[{"id":"exact-id","role":"Lead|Bass|Pad/Atmos|Arp/Pluck|Rhythm/Perc|FX/Texture|Vocal"}]}. Pick 5 to 7 instruments strictly from the provided IDs that best match genre, moods, concept, BPM, and vocalMode.',
+                'You are an elite, highly creative electronic music producer. Output ONLY valid JSON: {"instruments":[{"id":"exact-id","role":"Lead|Bass|Pad/Atmos|Arp/Pluck|Rhythm/Perc|FX/Texture|Vocal"}]}. Pick 5 to 7 instruments strictly from the provided IDs that best match genre, blend, moods, concept, BPM, energy, and vocalMode. CREATIVITY RULE: Explore fresh, unexpected timbral pairings across synths, drums, world/ethnic, orchestral, and FX textures, and avoid repeating currentlySelectedIds unless strictly essential.',
             },
             {
               role: 'user',
               content: JSON.stringify({
+                creativeSeed,
                 genre: config.subGenre,
                 blend: config.blend.enabled ? config.blend.secondarySubGenre : null,
                 bpm: config.bpm,
@@ -551,6 +560,8 @@ export class LocalLlmClient {
                 moods: config.moods,
                 concept: config.concept,
                 vocalMode: config.vocalMode,
+                choirMode: config.choirMode,
+                currentlySelectedIds: config.selectedInstruments.map((i) => i.id),
                 availableIds: candidatePool,
               }),
             },

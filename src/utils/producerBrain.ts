@@ -224,22 +224,42 @@ export function buildSmartInstrumentSelection(config: ProducerConfig): SelectedI
     config.subGenre.toLowerCase(),
   ];
 
+  const currentIds = new Set(config.selectedInstruments.map((i) => i.id));
+
   const scored = WORLD_INSTRUMENTS.map((inst) => {
     let score = 0;
-    if (suggestedSet.has(inst.id)) score += 50;
+    if (suggestedSet.has(inst.id)) score += 46;
     if (secondarySet.has(inst.id)) score += 28;
 
     const hay = `${inst.name} ${inst.promptTag} ${inst.tags.join(' ')} ${inst.origin || ''}`.toLowerCase();
     for (const tok of contextTokens) {
-      if (hay.includes(tok)) score += 14;
+      if (hay.includes(tok)) score += 16;
     }
 
     if (config.vocalMode !== 'instrumental' && inst.category === 'Vocals & Choirs') {
-      score += 22;
+      score += 24;
     }
     if (config.energy === 'Peak' || config.energy === 'Explosive') {
-      if (inst.category === 'Drum Machines' || inst.category === 'Bass & Sub') score += 8;
+      if (inst.category === 'Drum Machines' || inst.category === 'Bass & Sub') score += 10;
     }
+    if (
+      config.moods.some((m) => /ethereal|cinematic|organic|world|tribal|dub/i.test(m)) &&
+      (inst.category === 'World Percussion' ||
+        inst.category === 'Orchestral Strings' ||
+        inst.category === 'Brass & Woodwinds' ||
+        inst.category === 'FX & Foley')
+    ) {
+      score += 18;
+    }
+
+    // Encourage fresh timbral exploration when re-rolling Smart Select
+    if (score > 0 || suggestedSet.size > 0) {
+      if (!currentIds.has(inst.id)) {
+        score += 14;
+      }
+      score += Math.random() * 20;
+    }
+
     return { inst, score };
   });
 
@@ -510,17 +530,50 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
         ? Math.max(1, Math.ceil(customPlainLines.length / vocalSectionIds))
         : 1;
 
+    const byRole = (role: string) =>
+      config.selectedInstruments
+        .filter((i) => i.role === role)
+        .map((i) => i.name)
+        .slice(0, 2)
+        .join(' & ');
+    const rhythmCue = byRole('Rhythm/Perc') || 'filtered analog percussion';
+    const bassCue = byRole('Bass') || 'warm sub-bass';
+    const leadCue = byRole('Lead') || byRole('Arp/Pluck') || 'hypnotic synth motif';
+    const padCue = byRole('Pad/Atmos') || 'evolving atmospheric pad';
+    const fxInstCue = byRole('FX/Texture') || 'textured tape noise';
+    const moodCue = config.moods.slice(0, 2).join(' & ') || 'hypnotic';
+
+    const introVariants = [
+      `[Intro: ${lengthMeta.introCue}, ${config.groove}, ${rhythmCue} locking in with ${padCue}]`,
+      `[Intro: ${moodCue} atmospheric fade-in, ${fxInstCue} swells, subtle ${rhythmCue} tease, ${config.groove}]`,
+      `[Intro: ${lengthMeta.introCue}, filtered ${bassCue} pulse beneath crisp ${rhythmCue}, ${moodCue} tension]`,
+      `[Intro: stripped-back ${rhythmCue} polyrhythm, evolving ${padCue} harmonics, ${config.groove}]`,
+    ];
+    const buildupVariants = [
+      `[Build-up: rising filter sweep on ${leadCue}, tight snare roll, white noise riser${chopCue}]`,
+      `[Build-up: LPF opening on ${bassCue} & ${leadCue}, pitch-rising ${fxInstCue}, percussive acceleration${chopCue}]`,
+      `[Build-up: rhythmic tension with ${rhythmCue} fills, resonant filter automation, ${moodCue} crescendo${chopCue}]`,
+    ];
+    const breakdownVariants = (revCue: string) => [
+      `[Breakdown: kick muted, ${revCue} wash over ${padCue}, emotional ${moodCue} suspension${choirCue}]`,
+      `[Breakdown: stripped sub-bass, ${padCue} & ${leadCue} call-and-response in ${revCue} space${choirCue}]`,
+      `[Breakdown: cavernous ${revCue} tail, ${fxInstCue} textures, stripped ${rhythmCue} echo${choirCue}]`,
+    ];
+    const outroVariants = [
+      `[Outro: ${lengthMeta.outroCue}, ${rhythmCue} & ${bassCue} gradual filter-down]`,
+      `[Outro: ${lengthMeta.outroCue}, ${padCue} & ${fxInstCue} dissolving into club mix-out]`,
+    ];
+    const pickVariant = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
     let lyricCursor = 0;
     for (const section of activeSections) {
       if (section.id === 'intro') {
-        lines.push(`[Intro: ${lengthMeta.introCue}, ${config.groove}]`);
+        lines.push(pickVariant(introVariants));
         if (config.vocalMode === 'instrumental') {
-          lines.push('(Instrumental groove establishing sub-bass pocket and percussive tops)');
+          lines.push(`(${moodCue} instrumental opening: ${rhythmCue} and ${padCue} setting the ${config.bpm} BPM pocket)`);
         }
       } else if (section.id === 'buildup' || section.id === 'buildup2') {
-        lines.push(
-          `[Build-up: rising tension, filter sweep opening, snare roll, white noise riser${chopCue}]`
-        );
+        lines.push(pickVariant(buildupVariants));
         if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
           lines.push(`[Pre-Drop Vocal${vfxCue}]`);
           if (customPlainLines) {
@@ -539,9 +592,11 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
         const scCue = config.mixMastering.sidechain.enabled
           ? `, ${config.mixMastering.sidechain.value} sidechain`
           : '';
-        lines.push(
-          `[Drop: full ${kickCue} kick & sub-bass impact${scCue}, peak energy ${section.energy}/10${choirCue}${ifxCue}]`
-        );
+        const dropTag =
+          section.id === 'drop2'
+            ? `[Drop 2: intensified ${kickCue} & ${bassCue} slam${scCue}, ${leadCue} variation, peak energy ${section.energy}/10${choirCue}${ifxCue}]`
+            : `[Drop: full ${kickCue} kick & ${bassCue} impact${scCue}, ${leadCue} driving hook, peak energy ${section.energy}/10${choirCue}${ifxCue}]`;
+        lines.push(dropTag);
         if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
           lines.push(`[Vocal Hook${vfxCue}${chopCue}]`);
           if (customPlainLines) {
@@ -553,13 +608,13 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
             lyricCursor++;
           }
         } else {
-          lines.push('(Full club impact, locked kick-bass groove and main synth hook)');
+          lines.push(`(${moodCue} club impact: ${leadCue} over locked ${kickCue} kick & ${bassCue})`);
         }
       } else if (section.id === 'breakdown') {
         const revCue = config.mixMastering.reverbEngine.enabled
           ? config.mixMastering.reverbEngine.value
           : 'atmospheric';
-        lines.push(`[Breakdown: kick muted, ${revCue} space, emotional pads & tension${choirCue}]`);
+        lines.push(pickVariant(breakdownVariants(revCue)));
         if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
           lines.push(`[Atmospheric Vocal${vfxCue}]`);
           if (customPlainLines) {
@@ -572,7 +627,7 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
           }
         }
       } else if (section.id === 'outro') {
-        lines.push(`[Outro: ${lengthMeta.outroCue}]`);
+        lines.push(pickVariant(outroVariants));
       }
       lines.push('');
     }
@@ -822,9 +877,8 @@ CRITICAL RULES:
 2. Target platform is ${config.targetPlatform.toUpperCase()}.
    - If SUNO: keep "stylePrompt" strictly under ${config.sunoMaxChars} characters, ultra-dense comma-separated descriptors.
    - If UDIO: format "stylePrompt" as rich production/era/timbre descriptors.
-3. "arrangementAndLyrics" MUST be multi-line with \\n\\n between sections, expanding each enabled section into rich Suno/Udio metatags — NEVER echo back "[energy X/10]"!
-   Example format for "arrangementAndLyrics":
-   "[Intro: 16-bar DJ-friendly percussive mix-in, filtered 909 kick]\\n\\n[Build-up: rising white noise sweep, snare roll, filter opening]\\n\\n[Drop: full sub-bass impact, heavy sidechain pump, main synth lead]\\n\\n[Breakdown: kick muted, cavernous shimmer reverb, ethereal choir pad]\\n\\n[Outro: 16-bar stripped percussive mix-out]"
+3. "arrangementAndLyrics" MUST be multi-line with \\n\\n between sections, expanding each enabled section into rich, BESPOKE Suno/Udio metatags — NEVER echo back "[energy X/10]" and NEVER repeat generic/boilerplate intros!
+   CREATIVITY RULE FOR ARRANGEMENT TAGS: Every [Intro: ...], [Build-up: ...], [Drop: ...], [Breakdown: ...], [Outro: ...] MUST weave the user's ACTUAL selected instruments (by role: Rhythm, Bass, Lead, Pad, FX), moods, concept, vocal/choir settings, and the provided creativeArrangementLens so each track feels uniquely sculpted.
 4. If vocalMode is "instrumental", NEVER write lyrics; use instrumental cues only and put "vocals, singing" in excludePrompt.
 5. If vocalMode is "hooks" or "full-lyrics", write short, hypnotic, club-authentic phrases in ${config.primaryLanguage}${
     config.secondaryLanguage !== 'None' ? ` mixed with ${config.secondaryLanguage}` : ''
@@ -856,8 +910,23 @@ export function buildOllamaUserPrompt(
     .filter((s) => s.enabled)
     .map((s) => `${s.label} (energy ${s.energy}/10)`);
 
+  const arrangementLenses = [
+    'Atmospheric pad/texture swell opening into filtered percussive lock before full bass entry',
+    'Hypnotic polyrhythmic percussion & subtle arp tease building into surgical drop impact',
+    'Cinematic field-recording / sub-drone tension slowly morphing into driving club groove',
+    'Analog tape-echo chord wash & crisp offbeat hats opening into punchy low-end pocket',
+    'Surgical micro-percussion & resonant filter modulation teasing the main hook early',
+    'Dub-infused spring delay splash & vinyl warmth dropping into deep sub pressure',
+    'Minimalist click-and-sub intro escalating via harmonic risers into explosive peak',
+    'Raw modular sequence & industrial texture intro with dramatic breakdown contrast',
+  ];
+  const creativeArrangementLens =
+    arrangementLenses[Math.floor(Math.random() * arrangementLenses.length)];
+
   return JSON.stringify(
     {
+      creativeSeed: Math.floor(Math.random() * 1_000_000),
+      creativeArrangementLens,
       targetPlatform: config.targetPlatform,
       sunoMaxChars: config.sunoMaxChars,
       genre: config.subGenre,
