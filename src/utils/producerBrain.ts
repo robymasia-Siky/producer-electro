@@ -302,6 +302,28 @@ const CONCRETE_INTRO_STYLES: ConcreteIntroStyle[] = [
   'cold-drop',
 ];
 let lastAutoIntroStyle: ConcreteIntroStyle | null = null;
+const recentIntroLines: string[] = [];
+
+function introMatchesArchetype(line: string, archetype: ConcreteIntroStyle): boolean {
+  const lower = line.toLowerCase();
+  if (recentIntroLines.includes(lower)) return false;
+  switch (archetype) {
+    case 'ambient-drone':
+      return /(no drums|no kick|drone|ambient|pad swell)/i.test(lower) && !/(909|mix-in|4\/4 kick)/i.test(lower);
+    case 'melodic-arp':
+      return /(arp|melod|motif|riff|ping-pong|no kick)/i.test(lower);
+    case 'stripped-perc':
+      return /(hat|rimshot|shaker|polyrhythm|kick muted|no kick)/i.test(lower);
+    case 'acid-modular':
+      return /(acid|303|modular|resonant|filter sweep)/i.test(lower);
+    case 'dub-vinyl':
+      return /(vinyl|crackle|dub|spring|tape echo)/i.test(lower);
+    case 'vocal-whisper':
+      return /(whisper|breath|vocal|choir)/i.test(lower);
+    case 'cold-drop':
+      return /(cold|instant|bar 1|immediate|impact)/i.test(lower);
+  }
+}
 
 export function resolveIntroArchetype(config: ProducerConfig): ConcreteIntroStyle {
   const chosen = config.introStyle ?? 'auto';
@@ -954,19 +976,18 @@ export function validateOrRepairArrangement(
     }
   }
 
-  // Enforce Suno square-bracket rule and replace repetitive generic DJ mix-in intros
+  // Enforce Suno square-bracket rule and guarantee the [Intro: ...] line obeys the selected/auto IntroStyle archetype
   const introArchetype = resolveIntroArchetype(config);
   const bespokeIntro = buildCustomIntroLine(config, introArchetype);
 
   const normalizedLines = trimmed.split(/\r?\n/).map((rawLine) => {
     const line = rawLine.trim();
     if (!line) return '';
-    if (
-      /^\[intro:/i.test(line) &&
-      introArchetype !== 'cold-drop' &&
-      /(dj-friendly percussive mix-in|filtered 909 kick|filtered kick)/i.test(line)
-    ) {
-      return bespokeIntro;
+    if (/^\[intro:/i.test(line)) {
+      const chosen = introMatchesArchetype(line, introArchetype) ? line : bespokeIntro;
+      recentIntroLines.push(chosen.toLowerCase());
+      if (recentIntroLines.length > 8) recentIntroLines.shift();
+      return chosen;
     }
     if (line.startsWith('[') && line.endsWith(']')) return line;
     if (line.startsWith('(') && line.endsWith(')')) {
@@ -999,7 +1020,8 @@ CRITICAL RULES:
    - If SUNO: keep "stylePrompt" strictly under ${config.sunoMaxChars} characters, ultra-dense comma-separated descriptors.
    - If UDIO: format "stylePrompt" as rich production/era/timbre descriptors.
 3. "arrangementAndLyrics" MUST be multi-line with \\n\\n between sections, expanding each enabled section into rich, BESPOKE Suno/Udio metatags — NEVER echo back "[energy X/10]" and NEVER repeat generic/boilerplate intros!
-   CREATIVITY RULE FOR ARRANGEMENT TAGS: Every [Intro: ...], [Build-up: ...], [Drop: ...], [Breakdown: ...], [Outro: ...] MUST weave the user's ACTUAL selected instruments (by role: Rhythm, Bass, Lead, Pad, FX), moods, concept, vocal/choir settings, and the provided creativeArrangementLens so each track feels uniquely sculpted.
+   CREATIVITY RULE FOR ARRANGEMENT TAGS: Every [Intro: ...], [Build-up: ...], [Drop: ...], [Breakdown: ...], [Outro: ...] MUST weave the user's ACTUAL selected instruments (by role: Rhythm, Bass, Lead, Pad, FX), moods, concept, vocal/choir settings, and the provided creativeArrangementLens.
+   OPENING RULE: [Intro: ...] MUST strictly follow "openingArchetype" and "openingDirective" from the user JSON — NEVER output a generic filtered kick or DJ mix-in intro when openingArchetype is ambient-drone, melodic-arp, stripped-perc, acid-modular, dub-vinyl, or vocal-whisper.
 4. SUNO SQUARE-BRACKET RULE: ALL structural, instrument, and mix cues in "arrangementAndLyrics" MUST be inside [square brackets] — NEVER use (round parentheses) or plain unbracketed cue lines, otherwise Suno sings them as vocals! If vocalMode is "instrumental", EVERY single line MUST be inside [square brackets] (zero lyrics, zero vocals), and put "vocals, singing" in excludePrompt.
 5. If vocalMode is "hooks" or "full-lyrics", write short, hypnotic, club-authentic phrases in ${config.primaryLanguage}${
     config.secondaryLanguage !== 'None' ? ` mixed with ${config.secondaryLanguage}` : ''
