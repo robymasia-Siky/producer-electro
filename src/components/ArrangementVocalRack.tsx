@@ -21,6 +21,7 @@ import {
   formatDurationMmSs,
   getEffectiveDurationSec,
   getSunoSettings,
+  INTRO_STYLE_OPTIONS,
   suggestSunoSettings,
 } from '../utils/producerBrain.ts';
 import type {
@@ -255,6 +256,43 @@ export const ArrangementVocalRack: React.FC<ArrangementVocalRackProps> = ({
           <Activity className="h-3 w-3 text-indigo-400" />
           {enabledSections.length}/{config.arrangement.length} SECTIONS
         </span>
+      </div>
+
+      {/* Intro Style Selector (Anti-Repeat Opening) */}
+      <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-3.5 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-cyan-300">
+            Stile di Intro (Apertura Brano)
+          </span>
+          <span className="text-[11px] text-slate-400">
+            Evita intro ripetitive su Suno: varia l&apos;attacco dei primi 15-30s
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {INTRO_STYLE_OPTIONS.map((opt) => {
+            const active = (config.introStyle ?? 'auto') === opt.id;
+            const disabled = opt.id === 'vocal-whisper' && config.vocalMode === 'instrumental';
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => onChangeConfig({ introStyle: opt.id })}
+                title={opt.description}
+                className={`text-left px-2.5 py-2 rounded-lg border transition-all text-xs cursor-pointer ${
+                  disabled
+                    ? 'opacity-40 cursor-not-allowed bg-[#0B0E14] border-[#1E2433] text-slate-500'
+                    : active
+                      ? 'bg-cyan-500/15 border-cyan-400/60 text-cyan-100 shadow-[0_0_12px_-4px_rgba(34,211,238,0.4)]'
+                      : 'bg-[#0B0E14] border-[#1E2433] text-slate-300 hover:border-slate-600'
+                }`}
+              >
+                <div className="font-semibold truncate">{opt.label}</div>
+                <div className="text-[10px] text-slate-400 truncate mt-0.5">{opt.description}</div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Visual Energy Curve */}

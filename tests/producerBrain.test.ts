@@ -362,3 +362,21 @@ test('enforceMandatoryPromptFields strips hallucinated wrong genres and preserve
   assert.ok(repaired.includes('Dub Techno'));
   assert.ok(!repaired.includes('Peak-Time / Driving Techno'));
 });
+
+test('IntroStyle selector creates distinct openings and replaces repetitive DJ mix-in intros', () => {
+  const ambient = buildDeterministicPrompt(makeConfig({ introStyle: 'ambient-drone' }));
+  const dub = buildDeterministicPrompt(makeConfig({ introStyle: 'dub-vinyl' }));
+  const cold = buildDeterministicPrompt(makeConfig({ introStyle: 'cold-drop' }));
+
+  assert.ok(ambient.arrangementAndLyrics.includes('NO drums or kick'));
+  assert.ok(dub.arrangementAndLyrics.includes('vinyl crackle'));
+  assert.ok(cold.arrangementAndLyrics.includes('cold impact'));
+
+  const repaired = validateOrRepairArrangement(
+    '[Intro: 16-bar DJ-friendly percussive mix-in, filtered 909 kick]\n\n[Build-up: rising filter sweep]\n\n[Drop: full sub-bass impact]',
+    makeConfig({ introStyle: 'melodic-arp', vocalMode: 'instrumental' }),
+    ambient.arrangementAndLyrics
+  );
+  assert.ok(!repaired.toLowerCase().includes('dj-friendly percussive mix-in'));
+  assert.ok(repaired.includes('ping-pong tape delay'));
+});

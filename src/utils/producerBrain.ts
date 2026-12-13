@@ -4,6 +4,7 @@ import type {
   EpReleasePack,
   GeneratedPromptResult,
   GenreSpec,
+  IntroStyle,
   LanguageOption,
   MainGenre,
   MixMasteringState,
@@ -275,6 +276,86 @@ export function buildSmartInstrumentSelection(config: ProducerConfig): SelectedI
     }));
 }
 
+export const INTRO_STYLE_OPTIONS: {
+  id: IntroStyle;
+  label: string;
+  description: string;
+}[] = [
+  { id: 'auto', label: 'Auto (Varia Ogni Volta)', description: 'Cambia stile di apertura ad ogni generazione' },
+  { id: 'ambient-drone', label: 'Ambient / Drone Swell', description: 'Zero batteria iniziale, pad & sub drone' },
+  { id: 'melodic-arp', label: 'Melodic Arp / Riff Tease', description: 'Parte con arpeggio/synth filtrato e delay' },
+  { id: 'stripped-perc', label: 'Stripped Perc / Hats', description: 'Solo hi-hat, rimshot e groove senza cassa' },
+  { id: 'acid-modular', label: 'Acid / Modular Sweep', description: 'Sequenza 303/modulare con filtro crescente' },
+  { id: 'dub-vinyl', label: 'Vinyl & Dub Tape Splash', description: 'Crepitio vinile, spring reverb & tape echo' },
+  { id: 'vocal-whisper', label: 'Vocal / Choir Whisper', description: 'Respiro/coro atmosferico prima del beat' },
+  { id: 'cold-drop', label: 'Cold Drop Immediato', description: 'Impatto pieno da battuta 1 senza intro lunga' },
+];
+
+type ConcreteIntroStyle = Exclude<IntroStyle, 'auto'>;
+const CONCRETE_INTRO_STYLES: ConcreteIntroStyle[] = [
+  'ambient-drone',
+  'melodic-arp',
+  'stripped-perc',
+  'acid-modular',
+  'dub-vinyl',
+  'vocal-whisper',
+  'cold-drop',
+];
+let lastAutoIntroStyle: ConcreteIntroStyle | null = null;
+
+export function resolveIntroArchetype(config: ProducerConfig): ConcreteIntroStyle {
+  const chosen = config.introStyle ?? 'auto';
+  if (chosen !== 'auto') {
+    if (chosen === 'vocal-whisper' && config.vocalMode === 'instrumental') {
+      return 'ambient-drone';
+    }
+    return chosen;
+  }
+
+  const pool = CONCRETE_INTRO_STYLES.filter((style) => {
+    if (style === 'vocal-whisper' && config.vocalMode === 'instrumental') return false;
+    return style !== lastAutoIntroStyle;
+  });
+  const picked = pool[Math.floor(Math.random() * pool.length)] ?? 'ambient-drone';
+  lastAutoIntroStyle = picked;
+  return picked;
+}
+
+export function buildCustomIntroLine(
+  config: ProducerConfig,
+  archetype: ConcreteIntroStyle
+): string {
+  const byRole = (role: string) =>
+    config.selectedInstruments
+      .filter((i) => i.role === role)
+      .map((i) => i.name)
+      .slice(0, 2)
+      .join(' & ');
+  const rhythmCue = byRole('Rhythm/Perc') || 'crisp analog percussion';
+  const bassCue = byRole('Bass') || 'deep sub-bass';
+  const leadCue = byRole('Lead') || byRole('Arp/Pluck') || 'hypnotic synth motif';
+  const padCue = byRole('Pad/Atmos') || 'evolving atmospheric pad';
+  const fxInstCue = byRole('FX/Texture') || 'textured tape noise';
+  const moodCue = config.moods.slice(0, 2).join(' & ') || 'hypnotic';
+
+  switch (archetype) {
+    case 'ambient-drone':
+      return `[Intro: NO drums or kick for first 16 bars, ${moodCue} ${padCue} swell with ${fxInstCue} and deep sub-drone fade-in]`;
+    case 'melodic-arp':
+      return `[Intro: solo filtered ${leadCue} motif with ping-pong tape delay, NO kick yet, subtle ${padCue} tension]`;
+    case 'stripped-perc':
+      return `[Intro: stripped-back ${rhythmCue} & offbeat hi-hat polyrhythm in ${config.groove}, kick muted until build-up]`;
+    case 'acid-modular':
+      return `[Intro: resonant modular & ${bassCue} filter sweep, squelchy LPF opening over ${fxInstCue}, ${config.groove}]`;
+    case 'dub-vinyl':
+      return `[Intro: vinyl crackle, spring reverb chord splash & ${fxInstCue} tape echo, sparse ${rhythmCue} skank]`;
+    case 'vocal-whisper':
+      return `[Intro: ethereal ${moodCue} vocal breath & reversed reverb tail over ${padCue}, drums absent]`;
+    case 'cold-drop':
+      return `[Intro: 2-bar cold impact straight into locked ${bassCue}, ${rhythmCue} and ${leadCue} at ${config.bpm} BPM]`;
+  }
+}
+
 export const LENGTH_CUES: Record<TrackLength, { label: string; introCue: string; outroCue: string }> = {
   teaser: {
     label: '1:30 Teaser / Drop Edit',
@@ -543,12 +624,8 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     const fxInstCue = byRole('FX/Texture') || 'textured tape noise';
     const moodCue = config.moods.slice(0, 2).join(' & ') || 'hypnotic';
 
-    const introVariants = [
-      `[Intro: ${lengthMeta.introCue}, ${config.groove}, ${rhythmCue} locking in with ${padCue}]`,
-      `[Intro: ${moodCue} atmospheric fade-in, ${fxInstCue} swells, subtle ${rhythmCue} tease, ${config.groove}]`,
-      `[Intro: ${lengthMeta.introCue}, filtered ${bassCue} pulse beneath crisp ${rhythmCue}, ${moodCue} tension]`,
-      `[Intro: stripped-back ${rhythmCue} polyrhythm, evolving ${padCue} harmonics, ${config.groove}]`,
-    ];
+    const introArchetype = resolveIntroArchetype(config);
+    const customIntroLine = buildCustomIntroLine(config, introArchetype);
     const buildupVariants = [
       `[Build-up: rising filter sweep on ${leadCue}, tight snare roll, white noise riser${chopCue}]`,
       `[Build-up: LPF opening on ${bassCue} & ${leadCue}, pitch-rising ${fxInstCue}, percussive acceleration${chopCue}]`,
@@ -568,9 +645,9 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     let lyricCursor = 0;
     for (const section of activeSections) {
       if (section.id === 'intro') {
-        lines.push(pickVariant(introVariants));
+        lines.push(customIntroLine);
         if (config.vocalMode === 'instrumental') {
-          lines.push(`[${moodCue} instrumental opening: ${rhythmCue} and ${padCue} setting the ${config.bpm} BPM pocket]`);
+          lines.push(`[${moodCue} instrumental opening: ${config.bpm} BPM ${config.groove} establishing ${config.subGenre} atmosphere]`);
         }
       } else if (section.id === 'buildup' || section.id === 'buildup2') {
         lines.push(pickVariant(buildupVariants));
@@ -877,10 +954,20 @@ export function validateOrRepairArrangement(
     }
   }
 
-  // Enforce Suno square-bracket rule: instrumental cues must ALWAYS be in [square brackets], never (...) or plain text
+  // Enforce Suno square-bracket rule and replace repetitive generic DJ mix-in intros
+  const introArchetype = resolveIntroArchetype(config);
+  const bespokeIntro = buildCustomIntroLine(config, introArchetype);
+
   const normalizedLines = trimmed.split(/\r?\n/).map((rawLine) => {
     const line = rawLine.trim();
     if (!line) return '';
+    if (
+      /^\[intro:/i.test(line) &&
+      introArchetype !== 'cold-drop' &&
+      /(dj-friendly percussive mix-in|filtered 909 kick|filtered kick)/i.test(line)
+    ) {
+      return bespokeIntro;
+    }
     if (line.startsWith('[') && line.endsWith(']')) return line;
     if (line.startsWith('(') && line.endsWith(')')) {
       return `[${line.slice(1, -1).trim()}]`;
@@ -957,9 +1044,19 @@ export function buildOllamaUserPrompt(
   const creativeArrangementLens =
     arrangementLenses[Math.floor(Math.random() * arrangementLenses.length)];
 
+  const openingArchetype = resolveIntroArchetype(config);
+  const openingDirective = buildCustomIntroLine(config, openingArchetype);
+
   return JSON.stringify(
     {
       creativeSeed: Math.floor(Math.random() * 1_000_000),
+      openingArchetype,
+      openingDirective,
+      avoidRepetitiveIntros: [
+        '16-bar DJ-friendly percussive mix-in',
+        'filtered 909 kick intro',
+        'NEVER start with a generic filtered kick loop unless openingArchetype is cold-drop',
+      ],
       creativeArrangementLens,
       targetPlatform: config.targetPlatform,
       sunoMaxChars: config.sunoMaxChars,

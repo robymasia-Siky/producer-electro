@@ -76,6 +76,15 @@ export type StemLayerTarget =
   | 'fx-risers';
 export type GenerationMode = 'ollama' | 'instant';
 export type TrackLength = 'teaser' | 'radio' | 'club' | 'extended';
+export type IntroStyle =
+  | 'auto'
+  | 'ambient-drone'
+  | 'melodic-arp'
+  | 'stripped-perc'
+  | 'acid-modular'
+  | 'dub-vinyl'
+  | 'vocal-whisper'
+  | 'cold-drop';
 export type EnergyLevel = 'Low' | 'Medium' | 'High' | 'Peak' | 'Explosive';
 export type GrooveFeel =
   | 'Straight 4/4'
@@ -360,6 +369,7 @@ export interface ProducerConfig {
   excludeStyles: string;
   sunoSettings?: SunoAdvancedSettings;
   stemTarget?: StemLayerTarget;
+  introStyle?: IntroStyle;
 }
 
 export interface GeneratedPromptResult {
