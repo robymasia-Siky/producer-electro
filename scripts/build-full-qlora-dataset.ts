@@ -7,6 +7,7 @@ import { WORLD_INSTRUMENTS } from '../src/data/instruments.ts';
 import { DEFAULT_MIX_STATE } from '../src/data/mixMastering.ts';
 import { SOUND_ENGINEERING_KNOWLEDGE } from '../src/data/soundEngineeringKnowledge.ts';
 import { SOUND_ENGINEER_PRESETS } from '../src/data/soundEngineerPresets.ts';
+import { TOP_HITS_DATABASE } from '../src/data/topHitsDatabase.ts';
 import {
   buildDeterministicPrompt,
   buildOllamaSystemPrompt,
@@ -290,6 +291,86 @@ function main() {
     });
   }
 
+  // 4c. World-Class Top Hits Blueprints (diverse intros, label-grade titles, full instrumentation)
+  for (const hit of TOP_HITS_DATABASE) {
+    const cfg = makeBaseConfig(hit.subGenre);
+    cfg.bpm = hit.bpm;
+    cfg.key = hit.key;
+    cfg.groove = hit.groove;
+    cfg.energy = hit.energy;
+    cfg.introStyle = hit.introStyle;
+    cfg.vocalMode = hit.vocalMode;
+    cfg.moods = [...hit.moods];
+    cfg.concept = hit.concept;
+    cfg.selectedInstruments = pickInstruments(hit.instrumentIds);
+    cfg.instrumentFx = [...hit.instrumentFx];
+
+    const out = buildDeterministicPrompt(cfg);
+    const arrangement = [
+      hit.arrangementCues.intro,
+      hit.arrangementCues.buildup,
+      hit.arrangementCues.drop,
+      hit.arrangementCues.breakdown,
+      hit.arrangementCues.outro,
+    ].join('\n\n');
+
+    rows.push({
+      messages: [
+        { role: 'system', content: buildOllamaSystemPrompt(cfg) },
+        { role: 'user', content: buildOllamaUserPrompt(cfg) },
+        {
+          role: 'assistant',
+          content: JSON.stringify({
+            trackTitle: hit.titleInspiration,
+            stylePrompt: out.stylePrompt,
+            arrangementAndLyrics: arrangement,
+            excludePrompt: out.excludePrompt,
+            coverArtPrompt: out.coverArtPrompt,
+            producerNotes: [
+              `Scene blueprint: ${hit.scene}`,
+              `Signature hook: ${hit.signatureHook}`,
+              ...out.producerNotes.slice(0, 1),
+            ],
+          }),
+        },
+      ],
+    });
+
+    // Also train autonomous Rack selection from chat with confirmation gate
+    rows.push({
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You are Producer AI inside Producer Electro. Autonomously configure rackPatch (subGenre, bpm, key, moods, concept, introStyle, instrumentIds), set generatePrompt: false, and ask the user to inspect the Rack and confirm.',
+        },
+        {
+          role: 'user',
+          content: `Preparami una traccia stile ${hit.scene} (${hit.subGenre})`,
+        },
+        {
+          role: 'assistant',
+          content: JSON.stringify({
+            reply: `Ho configurato tutto in ${hit.subGenre} (${hit.bpm} BPM, ${hit.key}) con stile ${hit.scene}, strumenti e tema dedicati. Controlla le selezioni sul Rack e dimmi "conferma" per generare il prompt finale per Suno.`,
+            rackPatch: {
+              subGenre: hit.subGenre,
+              bpm: hit.bpm,
+              key: hit.key,
+              groove: hit.groove,
+              energy: hit.energy,
+              moods: hit.moods,
+              concept: hit.concept,
+              introStyle: hit.introStyle,
+              vocalMode: hit.vocalMode,
+              instrumentIds: hit.instrumentIds,
+            },
+            generatePrompt: false,
+          }),
+        },
+      ],
+    });
+  }
+
   // 5. Merge community-dataset.jsonl if present
   const rootDir = process.cwd();
   const communityPath = path.join(rootDir, 'dataset', 'community-dataset.jsonl');
@@ -320,7 +401,7 @@ function main() {
 
   console.log(
     `[OK] Generato dataset QLoRA unificato: ${rows.length} esempi totali in dataset/producer-master-qlora.jsonl` +
-      ` (47 sottogeneri x2=${subGenres.length * 2}, Gold=${GOLD_PROMPT_DATABASE.length}, DNA=${PRODUCER_DNA_DATABASE.length}, SoundEng=${SOUND_ENGINEERING_KNOWLEDGE.length + SOUND_ENGINEER_PRESETS.length}, Community=${communityCount})`
+      ` (47 sottogeneri x2=${subGenres.length * 2}, Gold=${GOLD_PROMPT_DATABASE.length}, DNA=${PRODUCER_DNA_DATABASE.length}, TopHits=${TOP_HITS_DATABASE.length * 2}, SoundEng=${SOUND_ENGINEERING_KNOWLEDGE.length + SOUND_ENGINEER_PRESETS.length}, Community=${communityCount})`
   );
 }
 

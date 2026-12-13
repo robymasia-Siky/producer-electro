@@ -1,5 +1,6 @@
 import { GENRE_DATABASE } from '../data/genres.ts';
 import { WORLD_INSTRUMENTS } from '../data/instruments.ts';
+import { findRelevantTopHitBlueprints } from '../data/topHitsDatabase.ts';
 import type {
   EpReleasePack,
   GeneratedPromptResult,
@@ -573,6 +574,8 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
   const stemSpec = STEM_LAYER_SPECS[config.stemTarget ?? 'full'];
   const stemPrefix = stemSpec.id !== 'full' ? [stemSpec.styleTag] : [];
 
+  const topHitBlueprint = findRelevantTopHitBlueprints(config, 1)[0];
+
   const coreParts: string[] = [
     ...stemPrefix,
     genreLabel,
@@ -588,6 +591,7 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
     ...vocalTags,
     ...mixTags,
     ...sunoModeTags,
+    ...(stemSpec.id === 'full' && topHitBlueprint ? topHitBlueprint.styleTokens.slice(0, 2) : []),
     primarySpec.grooveSignature,
     blended ? blended.soundDesignDNA : primarySpec.soundDesignDNA,
   ];
@@ -693,10 +697,14 @@ export function buildDeterministicPrompt(config: ProducerConfig): GeneratedPromp
       if (section.id === 'intro') {
         lines.push(customIntroLine);
         if (config.vocalMode === 'instrumental') {
-          lines.push(`[${moodCue} instrumental opening: ${config.bpm} BPM ${config.groove} establishing ${config.subGenre} atmosphere]`);
+          lines.push(`[${moodCue} instrumental opening: ${config.bpm} BPM ${config.groove} — ${topHitBlueprint?.signatureHook ?? config.subGenre}]`);
         }
       } else if (section.id === 'buildup' || section.id === 'buildup2') {
-        lines.push(pickVariant(buildupVariants));
+        lines.push(
+          section.id === 'buildup' && topHitBlueprint
+            ? topHitBlueprint.arrangementCues.buildup
+            : pickVariant(buildupVariants)
+        );
         if (config.vocalMode !== 'instrumental' && generatedLines.length > 0) {
           lines.push(`[Pre-Drop Vocal${vfxCue}]`);
           if (customPlainLines) {
@@ -1092,12 +1100,21 @@ export function buildOllamaUserPrompt(
 
   const openingArchetype = resolveIntroArchetype(config);
   const openingDirective = buildCustomIntroLine(config, openingArchetype);
+  const topHitBlueprint = findRelevantTopHitBlueprints(config, 1)[0];
 
   return JSON.stringify(
     {
       creativeSeed: Math.floor(Math.random() * 1_000_000),
       openingArchetype,
       openingDirective,
+      worldTopHitInspiration: topHitBlueprint
+        ? {
+            scene: topHitBlueprint.scene,
+            signatureHook: topHitBlueprint.signatureHook,
+            styleTokens: topHitBlueprint.styleTokens,
+            sectionIdeas: topHitBlueprint.arrangementCues,
+          }
+        : null,
       avoidRepetitiveIntros: [
         '16-bar DJ-friendly percussive mix-in',
         'filtered 909 kick intro',

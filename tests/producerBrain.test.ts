@@ -25,6 +25,11 @@ import {
   getEngineerRank,
 } from '../src/utils/engineerMemory.ts';
 import { GENRE_DATABASE } from '../src/data/genres.ts';
+import { WORLD_INSTRUMENTS } from '../src/data/instruments.ts';
+import {
+  findRelevantTopHitBlueprints,
+  TOP_HITS_DATABASE,
+} from '../src/data/topHitsDatabase.ts';
 import type { MixMasteringState, ProducerConfig } from '../src/types/producer.ts';
 
 function makeMix(overrides: Partial<MixMasteringState> = {}): MixMasteringState {
@@ -389,4 +394,18 @@ test('buildDeterministicPrompt generates evocative label-grade titles without ge
   const res = buildDeterministicPrompt(cfg);
   assert.ok(res.trackTitle.length >= 4);
   assert.ok(!/\b(techno|studio|session|prompt|untitled)\b/i.test(res.trackTitle));
+});
+
+test('TOP_HITS_DATABASE covers global electronic scenes with valid subGenres and instrumentIds', () => {
+  const instIds = new Set(WORLD_INSTRUMENTS.map((i) => i.id));
+  assert.ok(TOP_HITS_DATABASE.length >= 16);
+  for (const hit of TOP_HITS_DATABASE) {
+    assert.ok(hit.subGenre in GENRE_DATABASE, `Invalid subGenre: ${hit.subGenre}`);
+    for (const id of hit.instrumentIds) {
+      assert.ok(instIds.has(id), `Invalid instrumentId ${id} in ${hit.id}`);
+    }
+  }
+  const picked = findRelevantTopHitBlueprints(makeConfig({ subGenre: 'Melodic Techno' }), 2);
+  assert.equal(picked.length, 2);
+  assert.equal(picked[0].subGenre, 'Melodic Techno');
 });
