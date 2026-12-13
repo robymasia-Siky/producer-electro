@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-100%25_Local-000000?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
 [![ACE-Step.cpp](https://img.shields.io/badge/ACE--Step.cpp-Beta_Testing-10B981?style=for-the-badge)](https://github.com/ServeurpersoCom/acestep.cpp)
-[![Tests](https://img.shields.io/badge/Tests-43%2F43_Passing-10B981?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-49%2F49_Passing-10B981?style=for-the-badge)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 *Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts &amp; isolated stems for **Suno v6** / **Udio**, local offline **48kHz WAV synthesis via `acestep.cpp`**, and real **WAV Audio Clips, MIDI tracks, native instruments, Mix/Master chains, and Envelopes inside Ableton Live**.*
@@ -52,6 +52,17 @@ Sintetizza file **WAV 48kHz** 100% in locale sulla tua GPU/CPU (zero crediti Sun
 - **Database 50 Artisti Mondiali Top del Momento + `TOP_HITS_DATABASE`:** firme sonore di *Anyma*, *Keinemusik*, *Fred again..*, *Bicep*, *Amelie Lens*, *Adam Beyer*, *Sara Landry*, *ARTBAT*, *Adriatique*, *Stephan Bodzin*, *Dom Dolla*, *John Summit*, *FISHER*, *CamelPhat*, *Maceo Plex*, *I Hate Models*, *Indira Paganotto*, *Nico Moreno*, *Disclosure*, *Four Tet*, *Floating Points*, *Overmono*, *Chase &amp; Status*, *Sub Focus*, *Astrix*, *Klangkuenstler*, *Ben Böhmer*, *Carl Cox*, *Tale Of Us*, *Charlotte de Witte*, *Black Coffee*, *King Tubby*, *Scientist*, ecc. (senza nomi artista nei prompt per Suno).
 - **Flusso Autonomo in Chat a 2 Step (Check + Conferma):** quando chiedi una traccia o un prompt in chat, il modello imposta fisicamente tutti i tab del Rack (genere, BPM, Key, groove, strumenti, FX, Mix, tema, intro), e ti mostra il tasto **`Conferma e Genera Prompt Suno`** così puoi verificare e modificare prima di generare, con **titoli professionali in stile release Beatport**.
 - **Addestramento QLoRA Continuo su Dataset da 1.092+ Esempi + Auto-Download Release:** `npm run build:qlora-dataset` genera **1.092 esempi** completi; [train_producer_qlora.py](scripts/train_producer_qlora.py) riprende automaticamente l'adapter LoRA esistente di `producer-ai-pro` per evolverlo senza perdere la conoscenza precedente; al primo avvio con Ollama attivo l'app scarica automaticamente `producer-ai-pro` dalla GitHub Release `v1.0.0`.
+
+### 4. Analizzatore WAV Illimitato, Ponte Prompt/Metatags `producer-ai-pro` &amp; Trainer LoRA 1-Click (Beta)
+- **Ponte Live `producer-ai-pro` → ACE-Step (`text2music`):**
+  - Il tab **6. ACE-Step Audio** mostra in tempo reale e rende modificabili **`Prompt Stile (caption)`** e **`Metatags Struttura &amp; Testo (lyrics)`** generati da **`producer-ai-pro`**, con pulsante diretto **`Genera / Rigenera con Producer-AI Pro`**.
+  - **Modalità Strumentale Intelligente:** invia automaticamente `lyrics: "[Instrumental]"` (forzando `vocal_language = "unknown"` in `acestep.cpp` per evitare voci indesiderate) e **inietta i metatags strutturali `[Intro / Build-up / Drop / Breakdown / Outro]` nella `caption`** (`| Arrangement: ...`).
+  - **Blocco 5Hz LM CoT &amp; Conservazione Adapter:** quando `Usa 5Hz LM CoT` è attivo, preserva fedelmente `adapter`, `adapter_scale`, `solver` e può bloccare la `caption` di `producer-ai-pro` (`use_cot_caption: false`).
+- **Dataset WAV/Audio Illimitato (`wavDatasetBuilder.ts` + `analyze_wav_dataset.py`):**
+  - Carica **qualsiasi numero di tracce** senza limiti (`.wav`, `.flac`, `.mp3`, `.ogg`, `.m4a`, `.aiff`), con scansione ricorsiva di intere cartelle e sottocartelle.
+  - Estrae automaticamente **BPM**, **Key/Scale** (Krumhansl-Schmuckler FFT / `librosa`), **durata**, **sample rate**, **RMS / Peak dBFS**, **Dynamic Range**, **Spectral Centroid Hz** e **Brightness/Energy**, compilando **sidecar `.txt` e `dataset.json`** (con hardlink zero-consumo-disco sullo stesso volume).
+- **1-Click Autonomous LoRA / LoKR Trainer (`Side-Step` + RTX 4060 8 GB Safe):**
+  - Un solo pulsante **(`1-Click: Analizza + Dataset + Addestra Modello LoRA`)** libera la VRAM di Ollama e `ace-server`, prepara `.venv-sidestep` + checkpoint `ACE-Step/Ace-Step1.5` se assenti, esegue `preprocess` -> `analyze` -> `train` (`batch-size 1`, `grad-accum 4`, `gradient-checkpointing`, `offload-encoder`, `adamw8bit`, `chunk-duration 60`), installa l'adapter (**LoRA**, **LoKR**, **DoRA**, **LoHA** o **OFT**) in `acestep/adapters/` e lo rende subito usabile tramite dropdown + slider **`adapter_scale` (`0.00–1.50`)**.
 
 ---
 
@@ -131,7 +142,7 @@ Il nostro modello locale (**`producer-ai-pro`** basato su QLoRA + conoscenze da 
 | **255+ World Instruments &amp; Drag-and-Drop Priority** | 10 global categories with inline **Mix Roles**, **AI Smart Select** (full-catalog exploration), and **Drag &amp; Drop** ordering. |
 | **15-Module Mix &amp; Mastering Console + Clash Advisor** | Active/Bypass processors with real-time **Frequency Clash Advisor** and **Web Audio Groove &amp; Camelot Scale Preview**. |
 | **Suno v6 Engine, IntroStyle &amp; Studio Bridge** | **Stem-Layer Mode**, **IntroStyle** anti-repeat selector, square-bracket `[...]` enforcement, **EP Pack**, and instant **Invia a Suno**. |
-| **Local `acestep.cpp` Audio Engine (Beta)** | Offline 48kHz WAV synthesis (`text2music`, `cover`/`cover-nofsq`, `repaint`, `lego`, `extract`, `complete`), custom WAV folder, built-in player &amp; Ableton transfer. |
+| **Local `acestep.cpp` Audio Engine + LoRA Trainer (Beta)** | Offline 48kHz WAV synthesis (`text2music`, `cover`/`cover-nofsq`, `repaint`, `lego`, `extract`, `complete`), live `producer-ai-pro` Prompt &amp; Metatags bridge, LoRA/LoKR `--adapters` + `adapter_scale`, unlimited WAV analyzer &amp; 1-click Side-Step LoRA trainer. |
 | **Ableton Live Bridge (TCP :9877)** | 1-click Remote Script installer, direct `.wav` clip import (`create_audio_clip`), Suno Audio Stem tracks, **MIDI tracks &amp; native instruments**, **Mix/Master chains**, and **Envelopes**. |
 | **Continual QLoRA Training (`1.092+` Examples)** | **👍 / 👎 Feedback** + Cloudflare Community Sync + **`TRAIN_QLORA.bat`** resuming `producer-ai-pro` LoRA adapter + auto-download from GitHub Release `v1.0.0`. |
 
@@ -149,6 +160,8 @@ flowchart LR
   Brain --> Output["Suno v6 / Udio Prompt\n+ Stems + EP Pack + QLoRA JSONL"]
   Output -->|1-Click Instant Autofill| SunoBridge["Integrated Suno Studio Bridge\n(suno.com/create)"]
   AceStep -->|WAV + AI DAW Plan| Ableton["Ableton Live Bridge (:9877)\n(Audio Clips, Drum Rack, Operator,\nWavetable, Drift, EQ Eight, Limiter)"]
+  Trainer["Unlimited WAV Analyzer\n+ 1-Click Side-Step LoRA Trainer"] -->|Custom LoRA/LoKR .safetensors| AceStep
+  Brain -->|Prompt + Metatags Bridge| AceStep
   UI -->|TCP :9877 + MIDI + Mix + Envelopes| Ableton
   Ollama --> Brain
 ```
@@ -171,7 +184,7 @@ npm run dev
 ```
 
 ### Windows One-Click Test &amp; Launch / QLoRA Continual Training
-- Double-click **`TEST_FUNZIONALITA.bat`** to run all **43 tests**, TypeScript checks, production build, and launch the desktop app.
+- Double-click **`TEST_FUNZIONALITA.bat`** to run all **49 tests**, TypeScript checks, production build, and launch the desktop app.
 - Double-click **`TRAIN_QLORA.bat`** to rebuild the **1,092-example Master Producer dataset** and continue fine-tuning `producer-ai-pro` on your RTX GPU.
 
 ---
@@ -202,5 +215,5 @@ GitHub Actions (`.github/workflows/build.yml`) is pre-configured to run CI tests
 
 ## Documentation
 
-- **[Manuale Completo del Software](docs/MANUALE_SOFTWARE.md)** — Guida dettagliata a tutti i rack, Sonic DNA Translator, Preview Web Audio, Camelot Wheel, Clash Advisor, EP Pack e scorciatoie DAW.
+- **[Manuale Completo del Software](docs/MANUALE_SOFTWARE.md)** — Guida dettagliata a tutti i 6 Rack, Sonic DNA 50 Artisti, Preview Web Audio, Camelot Wheel, Clash Advisor, **ACE-Step.cpp + Ponte `producer-ai-pro`**, **Dataset WAV Illimitato &amp; 1-Click LoRA Trainer**, EP Pack e scorciatoie DAW.
 - **[Guida Modelli AI Locali &amp; Modelfile](docs/GUIDA_MODELLO_OLLAMA.md)** — Istruzioni passo-passo per creare `producer-ai`, `producer-ai-pro` (QLoRA) ed esportare dataset per RTX 4060.
