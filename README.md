@@ -4,36 +4,70 @@
 
 # PRODUCER ELECTRO
 
-**Electronic Music AI Studio: Suno v6 Prompt &amp; Stem Architect + Ableton Live Native MIDI, Mix, Mastering &amp; Envelopes — Powered by Local `producer-ai-pro`**
+**Electronic Music AI Studio: Suno v6 Prompt Architect + Local ACE-Step.cpp WAV Generator + Ableton Live Native MIDI, Mix, Mastering &amp; Envelopes — Powered by Local `producer-ai-pro`**
 
 [![Electron](https://img.shields.io/badge/Electron-35-47848F?style=for-the-badge&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-100%25_Local-000000?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
-[![Tests](https://img.shields.io/badge/Tests-34%2F34_Passing-10B981?style=for-the-badge)](tests/)
+[![ACE-Step.cpp](https://img.shields.io/badge/ACE--Step.cpp-Beta_Testing-10B981?style=for-the-badge)](https://github.com/ServeurpersoCom/acestep.cpp)
+[![Tests](https://img.shields.io/badge/Tests-43%2F43_Passing-10B981?style=for-the-badge)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
-*Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts &amp; isolated stems for **Suno v6** / **Udio**, and building real **MIDI tracks, native instruments, Mix/Master chains, and Envelopes directly inside Ableton Live**.*
+*Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts &amp; isolated stems for **Suno v6** / **Udio**, local offline **48kHz WAV synthesis via `acestep.cpp`**, and real **WAV Audio Clips, MIDI tracks, native instruments, Mix/Master chains, and Envelopes inside Ableton Live**.*
 
 </div>
 
 ---
 
+## Nuove Funzionalità in Fase Beta Testing
+
+> [!IMPORTANT]
+> Le seguenti funzionalità avanzate sono appena entrate in **Beta Testing pubblico** sul branch `main`: puoi provarle subito installando l'ultima build o avviando in sviluppo!
+
+### 1. Generatore Audio Locale Offline con `acestep.cpp` (Beta)
+Sintetizza file **WAV 48kHz** 100% in locale sulla tua GPU/CPU (zero crediti Suno, zero limiti) tramite il motore C++ GGML `ServeurpersoCom/acestep.cpp` gestito automaticamente in background da **Producer Electro** (Tab **`6. ACE-Step Audio`**):
+- **Tutte le 6+ modalità ACE-Step con tasti dedicati:**
+  - **`Text2Music`:** genera brani interi WAV direttamente da `stylePrompt`, `arrangementAndLyrics`, BPM, tonalità e durata.
+  - **`Cover / Remix` (+ modalità libera `cover-nofsq`):** trasforma un brano audio sorgente (WAV/MP3) nello stile del Rack controllando *Cover Strength* e *Noise Strength*.
+  - **`Repaint`:** rigenera o corregge solo una finestra temporale specifica (`Inizio` → `Fine` in secondi) di una traccia esistente.
+  - **`Lego Stem`:** aggiunge o genera un singolo strumento/stem (`drums`, `bass`, `synth`, `vocals`, `guitar`, `keyboard`, `percussion`, `strings`, `fx`) sopra una base audio (modello `Base`).
+  - **`Extract Stem`:** estrae una traccia isolata (`vocals`, `drums`, `bass`, ecc.) da un file audio esistente (modello `Base`).
+  - **`Complete / Extend`:** continua ed estende in modo coerente un brano esistente (modello `Base`).
+- **Controlli Studio &amp; RTX 4060 (8 GB VRAM Safe):**
+  - Scarica automaticamente i modelli GGUF da Hugging Face (`Serveurperso/ACE-Step-1.5-GGUF`: pacchetto Core 3.5 GB, `+ Base` per Lego/Extract/Complete 1.6 GB, `+ 5Hz LM` opzionale 1.9 GB) e compila `ace-server.exe` in 1 clic con Visual Studio BuildTools/CMake.
+  - Selettore **Solver DiT** (`euler`, `dpm3m`, `sde`, `stork4`), **Inference Steps** (`Auto`, `8`, `16`, `32`, `50`) e **Reference Audio Timbrica (`ref_audio`)** opzionale.
+  - Prima di ogni sintesi, libera automaticamente la VRAM di Ollama (`keep_alive: 0`) così tutti gli **8 GB della RTX 4060** sono disponibili per ACE-Step.
+- **Scelta Destinazione Download WAV &amp; Player Integrato:** seleziona in modo persistente la cartella di salvataggio (**`Scegli Destinazione WAV`**), ascolta subito il brano nel player integrato ed esporta copie con **`Salva WAV con nome...`**.
+
+### 2. Trasferimento Diretto `.wav` Generato → Ableton Live + Lavorazione DAW (Beta)
+- **Dal `.wav` di ACE-Step alla sessione Ableton Live in 1 clic (o via Chat AI):**
+  - Carica automaticamente il file `.wav` generato come **Audio Clip warpata al BPM del progetto** (`create_audio_clip`) su una traccia dedicata in Ableton Live (`WAV - Titolo`).
+  - Inserisce sulla traccia Audio e sul Master le catene native di **Mix &amp; Mastering** (**`Utility`**, **`EQ Eight`**, **`Saturator`**, **`Glue Compressor`**, **`Limiter`**, **`Auto Filter`**) secondo le regole del Rack.
+  - *(Opzionale)* Crea in parallelo **4 tracce MIDI companion in tonalità** (**`Drum Rack`**, **`Operator`**, **`Wavetable`**, **`Drift`**) così l'AI e tu potete sovraincidere bassi, top-drums e synth sopra l'audio generato.
+  - Supporta il comando diretto nella **Producer AI Command Chat** (es. *"Trasferisci il WAV generato in Ableton e lavoraci con gli strumenti DAW"*) e l'opzione **Auto-Trasferisci in Ableton** a fine generazione.
+
+### 3. Creatività Anti-Ripetizione, 50 Artisti Mondiali &amp; Chat Autonoma con Conferma (Beta)
+- **Selettore `Stile di Intro (Apertura Brano)`:** `Auto (Varia Ogni Volta)` + 7 aperture distinte (*Ambient/Drone Swell*, *Melodic Arp*, *Stripped Perc*, *Acid/Modular*, *Vinyl &amp; Dub Splash*, *Vocal Whisper*, *Cold Drop*) con memoria anti-ripetizione e **sole parentesi quadre `[...]`** in modalità strumentale.
+- **Database 50 Artisti Mondiali Top del Momento + `TOP_HITS_DATABASE`:** firme sonore di *Anyma*, *Keinemusik*, *Fred again..*, *Bicep*, *Amelie Lens*, *Adam Beyer*, *Sara Landry*, *ARTBAT*, *Adriatique*, *Stephan Bodzin*, *Dom Dolla*, *John Summit*, *FISHER*, *CamelPhat*, *Maceo Plex*, *I Hate Models*, *Indira Paganotto*, *Nico Moreno*, *Disclosure*, *Four Tet*, *Floating Points*, *Overmono*, *Chase &amp; Status*, *Sub Focus*, *Astrix*, *Klangkuenstler*, *Ben Böhmer*, *Carl Cox*, *Tale Of Us*, *Charlotte de Witte*, *Black Coffee*, *King Tubby*, *Scientist*, ecc. (senza nomi artista nei prompt per Suno).
+- **Flusso Autonomo in Chat a 2 Step (Check + Conferma):** quando chiedi una traccia o un prompt in chat, il modello imposta fisicamente tutti i tab del Rack (genere, BPM, Key, groove, strumenti, FX, Mix, tema, intro), e ti mostra il tasto **`Conferma e Genera Prompt Suno`** così puoi verificare e modificare prima di generare, con **titoli professionali in stile release Beatport**.
+- **Addestramento QLoRA Continuo su Dataset da 1.092+ Esempi + Auto-Download Release:** `npm run build:qlora-dataset` genera **1.092 esempi** completi; [train_producer_qlora.py](scripts/train_producer_qlora.py) riprende automaticamente l'adapter LoRA esistente di `producer-ai-pro` per evolverlo senza perdere la conoscenza precedente; al primo avvio con Ollama attivo l'app scarica automaticamente `producer-ai-pro` dalla GitHub Release `v1.0.0`.
+
+---
+
 ## Anteprima del Software (Screenshots)
 
-| Studio Overview &amp; Producer AI Chat | Ableton Live Studio Bridge (Suno Stems &amp; DAW) |
+| Studio Overview &amp; Producer AI Chat | ACE-Step.cpp Audio Locale (Beta) |
 | :---: | :---: |
-| ![Studio Overview](docs/screenshots/studio-overview.png) | ![Ableton Live Studio Bridge](docs/screenshots/ableton-live-bridge.png) |
+| ![Studio Overview](docs/screenshots/studio-overview.png) | ![ACE-Step Local Studio](docs/screenshots/acestep-local-studio.png) |
 
-| 15-Module Mix &amp; Mastering Console + Clash Advisor | Arrangement Energy Curve &amp; Suno Output |
+| Ableton Live Studio Bridge (Suno Stems &amp; DAW) | 15-Module Mix &amp; Mastering Console + Clash Advisor |
 | :---: | :---: |
-| ![Mix & Master Console](docs/screenshots/mix-master-console.png) | ![Suno & Ableton Output](docs/screenshots/suno-ableton-output.png) |
+| ![Ableton Live Studio Bridge](docs/screenshots/ableton-live-bridge.png) | ![Mix & Master Console](docs/screenshots/mix-master-console.png) |
 
-<div align="center">
-<img src="docs/screenshots/splash-screen.png" alt="Producer Electro Splash Screen" width="460" />
-<br/>
-<sub><b>Professional Studio Splash Screen</b> — avvio pulito senza finestre terminale su Windows.</sub>
-</div>
+| Arrangement Energy Curve &amp; Suno Output | Studio Splash Screen (Zero Terminali) |
+| :---: | :---: |
+| ![Suno & Ableton Output](docs/screenshots/suno-ableton-output.png) | ![Producer Electro Splash Screen](docs/screenshots/splash-screen.png) |
 
 ---
 
@@ -42,9 +76,9 @@
 > **Più siamo, più diventa intelligente.**  
 > *Producer Electro è un software open-source pensato per la community dei producer.*
 
-- **Condivisione Anonima (Opt-In):** quando un prompt suona alla grande su Suno v6 o Udio, premi **👍 Funziona (Impara)** (con conferma visiva di invio al database cloud). La ricetta musicale anonima (genere, BPM, strumenti, mix e struttura — zero dati personali) arricchisce il database collettivo su **Cloudflare Workers + D1**.
+- **Condivisione Anonima (Opt-In):** quando un prompt suona alla grande su Suno v6, Udio o ACE-Step, premi **👍 Funziona (Impara)** (con conferma visiva di invio al database cloud). La ricetta musicale anonima (genere, BPM, strumenti, mix e struttura — zero dati personali) arricchisce il database collettivo su **Cloudflare Workers + D1**.
 - **Sync Cloud:** ogni utente può premere **Sync Cloud** per scaricare i migliori **Gold Examples** votati dalla community e rendere subito più preciso il proprio motore AI locale (`producer-ai-pro` / `producer-ai`).
-- **Evoluzione Continua (QLoRA):** più producer usano e votano i prompt, più il dataset collettivo cresce per addestrare versioni sempre più potenti del modello **Producer AI**.
+- **Evoluzione Continua (QLoRA):** più producer usano e votano i prompt, più il dataset collettivo cresce per evolvere il modello **Producer AI Pro**.
 
 ---
 
@@ -64,13 +98,12 @@ Producer Electro tratta **Suno v6** come un vero motore di sintesi controllabile
 
 ## Suno AI → Ableton Live: Tracce Finite e Linee di Strumenti (Stems)
 
-Grazie all'integrazione tra **Suno Stem-Layer Mode** e **Ableton Live Studio Bridge (`TCP 127.0.0.1:9877`)**, puoi usare Suno sia per **tracce finite** sia come generatore di **singole linee di strumenti** da assemblare e rifinire dentro Ableton Live:
+Grazie all'integrazione tra **Suno Stem-Layer Mode**, **ACE-Step Locale** e **Ableton Live Studio Bridge (`TCP 127.0.0.1:9877`)**, puoi produrre tracce complete in Ableton:
 
-1. **Tracce Finite (`Full Mix`) → Ableton Mastering:** genera una traccia completa su Suno con il tuo arrangiamento (`[Intro]`, `[Build-up]`, `[Drop]`, `[Breakdown]`, `[Outro]`), portala in Ableton Live e applica la catena di **Mastering nativo** (`EQ Eight`, `Glue Compressor`, `Saturator`, `Limiter`) calibrata sul target LUFS / dBTP del genere.
-2. **Linee di Strumenti Isolate (`Stems da Suno → Tracce Audio Ableton`):**
-   - Dal tab **5. Ableton Live** seleziona gli stem che vuoi produrre con Suno: **`Kick & Sub`**, **`Drums & Perc`**, **`Bassline`**, **`Lead / Arp`**, **`Pad / Atmos`**, **`Vocals / Choir`**, **`FX & Risers`**.
-   - Clicca **`⚡ Suno`** accanto a qualsiasi stem: Producer Electro genera subito il prompt isolato (es. *solo bassline a 136 BPM in F# minor, no drums, no pads*) pronto per **Invia a Suno**.
-   - Sincronizza le tracce audio corrispondenti in Ableton Live mantenendo **BPM, Tonalità (Camelot Key) e struttura dell'arrangiamento** perfettamente allineati.
+1. **Tracce Finite (`Full Mix`) → Ableton Mastering:** genera una traccia completa su Suno (o un `.wav` offline con **ACE-Step**), portala in Ableton Live e applica la catena di **Mastering nativo** (`EQ Eight`, `Glue Compressor`, `Saturator`, `Limiter`) calibrata sul target LUFS / dBTP del genere.
+2. **Linee di Strumenti Isolate (`Stems da Suno / Lego & Extract ACE-Step → Tracce Audio Ableton`):**
+   - Dal tab **5. Ableton Live** seleziona gli stem (`Kick & Sub`, `Drums & Perc`, `Bassline`, `Lead / Arp`, `Pad / Atmos`, `Vocals / Choir`, `FX & Risers`) e clicca **`⚡ Suno`** per generare il prompt isolato.
+   - Dal tab **6. ACE-Step Audio** puoi generare direttamente file `.wav` in locale (o estrarre/aggiungere tracce con `Extract` e `Lego`) e trasferire il `.wav` in Ableton Live in 1 click.
 
 ---
 
@@ -85,7 +118,7 @@ Il nostro modello locale (**`producer-ai-pro`** basato su QLoRA + conoscenze da 
   - Sidechain ducking in millisecondi calcolato esattamente sul BPM del progetto.
   - Target **LUFS** (`-7` / `-9` / `-14`) e **True Peak (`dBTP`)** coerenti con Club o Streaming.
 - **Envelopes &amp; Automazioni sui Clip e Parametri:** genera curve di inviluppo e automazione direttamente in Ableton Live per **Filter Sweep**, **Build-up Risers**, **Reverb / Delay Throws**, **Volume / Sidechain Pumping** e transizioni tra sezioni (`Intro → Build-up → Drop → Breakdown`).
-- **Producer AI Command Chat + Voce Neurale HD:** sempre visibile in prima pagina, permette di chiedere a voce o via testo (es. *"Imposta Melodic Techno a 126 BPM in F minor, prepara lo stem Bassline per Suno e crea le tracce MIDI + automazioni filter sweep su Ableton"*), con risposta parlata naturale (**`msedge-tts`**) e opzione **Auto-Ableton**.
+- **Producer AI Command Chat + Voce Neurale HD:** sempre visibile in prima pagina, configura fisicamente tutti i Rack su richiesta, chiede conferma prima di generare, parla con voce naturale (**`msedge-tts`**) e invia piani/WAV direttamente in Ableton.
 
 ---
 
@@ -93,13 +126,14 @@ Il nostro modello locale (**`producer-ai-pro`** basato su QLoRA + conoscenze da 
 
 | Module | What It Does |
 | :--- | :--- |
-| **47 Electronic Subgenres + Fusion Lab** | **House** (15), **Techno** (10), **Dub** (8), **Trance** (10), **Fusion** (4) + **Dynamic Genre Blender** with weighted BPM calculation. |
-| **Sonic DNA &amp; Reference Translator** | 20+ curated producer sonic signatures (**Ben Böhmer**, **Carl Cox**, **Tale Of Us**, **Charlotte de Witte**, **Black Coffee**, **King Tubby**, **Armin van Buuren**, **Infected Mushroom**, etc.) + AI deconstruction of any reference track — **zero artist names** leaked into Suno/Udio prompts. |
-| **255+ World Instruments &amp; Drag-and-Drop Priority** | 10 global categories (analog/modular synths, 808/909 drum machines, orchestral, ethnic/world, vocals, FX) with inline **Mix Roles**, **AI Smart Select**, and **Drag &amp; Drop** ordering. |
-| **15-Module Mix &amp; Mastering Console + Clash Advisor** | Active/Bypass hardware &amp; mastering processors with real-time **Frequency Clash Advisor** and **Web Audio Groove &amp; Camelot Scale Preview**. |
-| **Suno v6 Engine &amp; Studio Bridge** | **Stem-Layer Mode**, v6 sliders (`Weirdness`, `Style Influence`, `Variety`, `Max Mode`), Top-5 Token indicator, **EP Pack**, and instant 1-click **Invia a Suno** (`suno.com/create`). |
-| **Ableton Live Bridge (TCP :9877)** | 1-click Remote Script installer, Suno Audio Stem tracks, **MIDI tracks &amp; native instruments**, **EQ/Comp/Limiter Mix &amp; Mastering chains**, and **Envelopes/Automations**. |
-| **Self-Learning Memory &amp; QLoRA Fine-Tuning** | **👍 / 👎 Feedback** + Cloudflare Community Sync + 1-click `producer-pro` Modelfile builder + **ChatML `.jsonl`** export for local QLoRA training (`TRAIN_QLORA.bat`). |
+| **47 Electronic Subgenres + Fusion Lab** | **House** (15), **Techno** (10), **Dub** (8), **Trance** (10), **Fusion** (4) + **Dynamic Genre Blender** + **`TOP_HITS_DATABASE`**. |
+| **50 Worldwide Producer DNA + Translator** | 50 curated global electronic artist signatures (**Anyma**, **Keinemusik**, **Fred again..**, **Ben Böhmer**, **Carl Cox**, **Amelie Lens**, **Charlotte de Witte**, **Dom Dolla**, **Black Coffee**, **King Tubby**, etc.) — **zero artist names** leaked into Suno/Udio prompts. |
+| **255+ World Instruments &amp; Drag-and-Drop Priority** | 10 global categories with inline **Mix Roles**, **AI Smart Select** (full-catalog exploration), and **Drag &amp; Drop** ordering. |
+| **15-Module Mix &amp; Mastering Console + Clash Advisor** | Active/Bypass processors with real-time **Frequency Clash Advisor** and **Web Audio Groove &amp; Camelot Scale Preview**. |
+| **Suno v6 Engine, IntroStyle &amp; Studio Bridge** | **Stem-Layer Mode**, **IntroStyle** anti-repeat selector, square-bracket `[...]` enforcement, **EP Pack**, and instant **Invia a Suno**. |
+| **Local `acestep.cpp` Audio Engine (Beta)** | Offline 48kHz WAV synthesis (`text2music`, `cover`/`cover-nofsq`, `repaint`, `lego`, `extract`, `complete`), custom WAV folder, built-in player &amp; Ableton transfer. |
+| **Ableton Live Bridge (TCP :9877)** | 1-click Remote Script installer, direct `.wav` clip import (`create_audio_clip`), Suno Audio Stem tracks, **MIDI tracks &amp; native instruments**, **Mix/Master chains**, and **Envelopes**. |
+| **Continual QLoRA Training (`1.092+` Examples)** | **👍 / 👎 Feedback** + Cloudflare Community Sync + **`TRAIN_QLORA.bat`** resuming `producer-ai-pro` LoRA adapter + auto-download from GitHub Release `v1.0.0`. |
 
 ---
 
@@ -107,13 +141,15 @@ Il nostro modello locale (**`producer-ai-pro`** basato su QLoRA + conoscenze da 
 
 ```mermaid
 flowchart LR
-  UI["Dark Studio React 19 UI\n(Chat, Racks, WebAudio, Clash Advisor)"] --> IPC["Electron Preload\nTyped contextBridge"]
+  UI["Dark Studio React 19 UI\n(Chat, 6 Studio Racks, WebAudio Player)"] --> IPC["Electron Preload\nTyped contextBridge"]
   IPC --> Main["Electron Main Process\n(Splash + Window + Bridges)"]
   Main --> Ollama["Local Ollama Engine\n(producer-ai-pro / producer-ai)"]
-  Main --> Brain["Deterministic Producer Brain\n& Sound Engineer Rules"]
+  Main --> AceStep["Local acestep.cpp Server\n(GGML WAV Synth :8085)"]
+  Main --> Brain["Deterministic Producer Brain\n& 50-Artist Top Hits Engine"]
   Brain --> Output["Suno v6 / Udio Prompt\n+ Stems + EP Pack + QLoRA JSONL"]
   Output -->|1-Click Instant Autofill| SunoBridge["Integrated Suno Studio Bridge\n(suno.com/create)"]
-  UI -->|TCP :9877 + MIDI + Mix + Envelopes| Ableton["Ableton Live Bridge\n(Drum Rack, Operator, Wavetable, Drift,\nEQ Eight, Glue Comp, Limiter)"]
+  AceStep -->|WAV + AI DAW Plan| Ableton["Ableton Live Bridge (:9877)\n(Audio Clips, Drum Rack, Operator,\nWavetable, Drift, EQ Eight, Limiter)"]
+  UI -->|TCP :9877 + MIDI + Mix + Envelopes| Ableton
   Ollama --> Brain
 ```
 
@@ -123,8 +159,9 @@ flowchart LR
 
 ### Prerequisites
 - **Node.js 22+**
-- **Ollama** installed locally ([ollama.com](https://ollama.com))
+- **Ollama** installed locally ([ollama.com](https://ollama.com)) — `producer-ai-pro` downloads automatically from GitHub Release `v1.0.0` at startup!
 - *(Optional)* **Ableton Live** (install the Remote Script in 1 click from tab **5. Ableton Live → Installa Remote Script**)
+- *(Optional — Beta)* **ACE-Step.cpp Audio Engine**: click **`Installa Binario C++`** and **`Scarica Modelli Core`** inside tab **6. ACE-Step Audio**.
 
 ### Run in Development
 ```bash
@@ -133,15 +170,9 @@ npm test
 npm run dev
 ```
 
-### Windows One-Click Test &amp; Portable Launch
-Double-click **`TEST_FUNZIONALITA.bat`** to run all 34 tests, TypeScript checks, production build, and launch the desktop app.
-
-### Create or Update the Local AI Model (`producer-ai` / `producer-ai-pro`)
-```bash
-ollama pull hf.co/XHToken/Spark-X2.6-4B-GGUF:Spark-X2.6-4B-Q4_K_M.gguf
-ollama create producer-ai -f Modelfile.producer-ai
-```
-*(Or use **`TRAIN_QLORA.bat`** / **`AGGIORNA_MODELLO_DA_CLOUD.bat`** or click **"Crea / Aggiorna producer-pro"** directly inside the app's Ollama modal.)*
+### Windows One-Click Test &amp; Launch / QLoRA Continual Training
+- Double-click **`TEST_FUNZIONALITA.bat`** to run all **43 tests**, TypeScript checks, production build, and launch the desktop app.
+- Double-click **`TRAIN_QLORA.bat`** to rebuild the **1,092-example Master Producer dataset** and continue fine-tuning `producer-ai-pro` on your RTX GPU.
 
 ---
 
