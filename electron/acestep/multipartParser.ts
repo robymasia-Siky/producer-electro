@@ -67,6 +67,14 @@ export function buildAceStepRequestBody(
   if (synthModel) {
     req.synth_model = synthModel;
   }
+  if (payload.adapter && payload.adapter.trim().length > 0) {
+    req.adapter = payload.adapter.trim();
+    const scale =
+      typeof payload.adapterScale === 'number' && Number.isFinite(payload.adapterScale)
+        ? Math.min(2, Math.max(0, payload.adapterScale))
+        : 1.0;
+    req.adapter_scale = Number(scale.toFixed(2));
+  }
 
   if (payload.taskType === 'cover') {
     req.audio_cover_strength = payload.audioCoverStrength ?? 0.75;

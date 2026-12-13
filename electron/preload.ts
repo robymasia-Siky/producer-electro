@@ -51,6 +51,17 @@ export interface ElectronAPI {
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
   saveAceStepWavAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
   onAceStepProgress: (listener: (ev: { scope: string; pct: number; message: string }) => void) => () => void;
+  getAceStepTrainerStatus: () => Promise<unknown>;
+  pickAceStepTrainingFiles: () => Promise<{ canceled: boolean; filePaths: string[] }>;
+  pickAceStepTrainingFolder: () => Promise<{ canceled: boolean; dirPath?: string }>;
+  analyzeAceStepDatasetTracks: (payload: unknown) => Promise<unknown>;
+  exportAceStepDatasetOnly: (payload: unknown) => Promise<unknown>;
+  startAceStepTraining: (payload: unknown) => Promise<unknown>;
+  cancelAceStepTraining: () => Promise<{ ok: boolean }>;
+  openAceStepTrainerDir: (kind: 'datasets' | 'adapters' | 'runs') => Promise<{ ok: boolean; dir: string }>;
+  onAceStepTrainerProgress: (
+    listener: (ev: { stage: string; progress: number; message: string; logLine?: string }) => void
+  ) => () => void;
 }
 
 const api: ElectronAPI = {
@@ -100,6 +111,22 @@ const api: ElectronAPI = {
     const handler = (_event: unknown, ev: { scope: string; pct: number; message: string }) => listener(ev);
     ipcRenderer.on('acestep:progress', handler);
     return () => ipcRenderer.removeListener('acestep:progress', handler);
+  },
+  getAceStepTrainerStatus: () => ipcRenderer.invoke('acestep-trainer:status'),
+  pickAceStepTrainingFiles: () => ipcRenderer.invoke('acestep-trainer:pick-files'),
+  pickAceStepTrainingFolder: () => ipcRenderer.invoke('acestep-trainer:pick-folder'),
+  analyzeAceStepDatasetTracks: (payload) => ipcRenderer.invoke('acestep-trainer:analyze-tracks', payload),
+  exportAceStepDatasetOnly: (payload) => ipcRenderer.invoke('acestep-trainer:export-dataset', payload),
+  startAceStepTraining: (payload) => ipcRenderer.invoke('acestep-trainer:start-train', payload),
+  cancelAceStepTraining: () => ipcRenderer.invoke('acestep-trainer:cancel'),
+  openAceStepTrainerDir: (kind) => ipcRenderer.invoke('acestep-trainer:open-dir', kind),
+  onAceStepTrainerProgress: (listener) => {
+    const handler = (
+      _event: unknown,
+      ev: { stage: string; progress: number; message: string; logLine?: string }
+    ) => listener(ev);
+    ipcRenderer.on('acestep-trainer:progress', handler);
+    return () => ipcRenderer.removeListener('acestep-trainer:progress', handler);
   },
 };
 

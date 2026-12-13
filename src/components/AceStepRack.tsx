@@ -31,6 +31,7 @@ import type {
   AceStepStatus,
   AceStepTaskType,
 } from '../types/acestep.ts';
+import { AceStepTrainerPanel } from './AceStepTrainerPanel.tsx';
 
 interface AceStepRackProps {
   config: ProducerConfig;
@@ -121,6 +122,8 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   const [solver, setSolver] = useState<AceStepSolver>('euler');
   const [inferenceSteps, setInferenceSteps] = useState<number>(0);
   const [useLm, setUseLm] = useState(false);
+  const [selectedAdapter, setSelectedAdapter] = useState('');
+  const [adapterScale, setAdapterScale] = useState(1.0);
 
   // Ableton transfer controls
   const [autoTransferAbleton, setAutoTransferAbleton] = useState(false);
@@ -315,6 +318,8 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
         legoTrack,
         outputDir: status?.outputDir,
         activeOllamaModel: config.ollamaModel,
+        adapter: selectedAdapter || undefined,
+        adapterScale: selectedAdapter ? adapterScale : undefined,
       });
       setLastOutput(res);
       if (!res.ok) {
@@ -347,6 +352,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   const hasCore = Boolean(status?.models.hasSynthCore);
   const hasBase = Boolean(status?.models.hasBaseModel);
   const hasLm = Boolean(status && status.models.lm.length > 0);
+  const installedAdapters = status?.models.adapters || [];
   const selectedModeMeta = TASK_MODES.find((m) => m.id === taskType);
 
   return (
@@ -784,6 +790,43 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           </label>
         </div>
 
+        {/* Trained LoRA / LoKR Adapter Selection for Inference */}
+        <div className="pt-3 border-t border-[#1E2433] grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <div>
+            <label className="block text-[11px] font-mono text-fuchsia-300 mb-1">
+              Modello LoRA / LoKR Personalizzato (opz.)
+            </label>
+            <select
+              value={selectedAdapter}
+              onChange={(e) => setSelectedAdapter(e.target.value)}
+              className="w-full rounded-lg bg-[#0B0E14] border border-fuchsia-500/30 px-2.5 py-1.5 text-xs text-slate-100 font-mono"
+            >
+              <option value="">Nessun Adapter LoRA (Modello Base)</option>
+              {installedAdapters.map((ad) => (
+                <option key={ad} value={ad}>
+                  {ad}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="flex justify-between text-xs text-slate-300 mb-1">
+              <span className="text-[11px] font-mono text-slate-400">Peso Adapter (adapter_scale)</span>
+              <span className="font-mono text-fuchsia-300">{adapterScale.toFixed(2)}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1.5}
+              step={0.05}
+              disabled={!selectedAdapter}
+              value={adapterScale}
+              onChange={(e) => setAdapterScale(Number(e.target.value))}
+              className="w-full accent-fuchsia-400 disabled:opacity-40"
+            />
+          </div>
+        </div>
+
         {/* Ableton Live DAW Post-Processing Options */}
         <div className="pt-3 border-t border-[#1E2433] flex flex-wrap gap-4 text-xs text-slate-300">
           <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -947,6 +990,16 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           <audio controls src={audioUrl} className="w-full h-10" />
         </div>
       )}
+
+      {/* Unlimited WAV Dataset Analyzer & 1-Click LoRA Trainer */}
+      <AceStepTrainerPanel
+        activeOllamaModel={config.ollamaModel}
+        defaultStyleHint={`${config.subGenre}${config.moods.length ? `, ${config.moods.join(', ')}` : ''}`}
+        onAdapterTrained={(name) => {
+          setSelectedAdapter(name);
+          void refreshStatus();
+        }}
+      />
     </section>
   );
 };

@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   buildAceStepRequestBody,
   extractAudioFromMultipartMixed,
   sanitizeOutputFilename,
 } from '../electron/acestep/multipartParser.ts';
+import {
+  analyzeTrackNode,
+  collectAudioFilesRecursive,
+  extractFilenameHints,
+  parseWavBufferMetrics,
+  writeSideStepDatasetFiles,
+} from '../electron/acestep/wavDatasetBuilder.ts';
 
 test('buildAceStepRequestBody builds valid payloads for text2music, cover, repaint, and lego', () => {
   const models = ['acestep-v15-turbo-Q8_0.gguf', 'acestep-v15-base-Q5_K_M.gguf'];
@@ -165,4 +175,187 @@ test('sanitizeOutputFilename builds safe .wav filename', () => {
   const name = sanitizeOutputFilename('Obsidian Horizon (Club)!', 'text2music');
   assert.ok(name.startsWith('Obsidian_Horizon_Club_text2music_'));
   assert.ok(name.endsWith('.wav'));
+});
+
+test('buildAceStepRequestBody forwards LoRA adapter and clamps adapter_scale', () => {
+  const models = ['acestep-v15-turbo-Q8_0.gguf'];
+  const req = buildAceStepRequestBody(
+    {
+      taskType: 'text2music',
+      caption: 'Dark Analog Techno',
+      lyrics: '',
+      trackTitle: 'AdapterTest',
+      bpm: 132,
+      durationSec: 60,
+      adapter: 'my_signature_lora',
+      adapterScale: 4.5,
+    },
+    models
+  );
+  assert.equal(req.adapter, 'my_signature_lora');
+  assert.equal(req.adapter_scale, 2);
+
+  const low = buildAceStepRequestBody(
+    {
+      taskType: 'text2music',
+      caption: 'Dark Analog Techno',
+      lyrics: '',
+      trackTitle: 'AdapterLow',
+      bpm: 132,
+      durationSec: 60,
+      adapter: 'my_lokr.safetensors',
+      adapterScale: -0.5,
+    },
+    models
+  );
+  assert.equal(low.adapter, 'my_lokr.safetensors');
+  assert.equal(low.adapter_scale, 0);
+});
+
+function makeSyntheticPulseWav(options: {
+  sampleRate: number;
+  channels: number;
+  durationSec: number;
+  bpm: number;
+  includeJunkChunk?: boolean;
+}): Buffer {
+  const { sampleRate, channels, durationSec, bpm, includeJunkChunk } = options;
+  const totalFrames = Math.floor(sampleRate * durationSec);
+  const dataBytes = totalFrames * channels * 2;
+
+  const junkPayload = includeJunkChunk ? Buffer.from('ABLETON_METADATA_CHUNK') : Buffer.alloc(0);
+  const junkChunk = includeJunkChunk
+    ? Buffer.concat([
+        Buffer.from('JUNK'),
+        (() => {
+          const sz = Buffer.alloc(4);
+          sz.writeUInt32LE(junkPayload.length, 0);
+          return sz;
+        })(),
+        junkPayload,
+        junkPayload.length % 2 === 1 ? Buffer.from([0]) : Buffer.alloc(0),
+      ])
+    : Buffer.alloc(0);
+
+  const fmtChunk = Buffer.alloc(24);
+  fmtChunk.write('fmt ', 0, 4, 'ascii');
+  fmtChunk.writeUInt32LE(16, 4);
+  fmtChunk.writeUInt16LE(1, 8); // PCM
+  fmtChunk.writeUInt16LE(channels, 10);
+  fmtChunk.writeUInt32LE(sampleRate, 12);
+  fmtChunk.writeUInt32LE(sampleRate * channels * 2, 16);
+  fmtChunk.writeUInt16LE(channels * 2, 20);
+  fmtChunk.writeUInt16LE(16, 22);
+
+  const dataHeader = Buffer.alloc(8);
+  dataHeader.write('data', 0, 4, 'ascii');
+  dataHeader.writeUInt32LE(dataBytes, 4);
+
+  const pcm = Buffer.alloc(dataBytes);
+  const beatIntervalSec = 60 / bpm;
+  for (let i = 0; i < totalFrames; i++) {
+    const t = i / sampleRate;
+    const beatPos = t % beatIntervalSec;
+    const env = Math.exp(-beatPos * 22);
+    const sample = Math.sin(2 * Math.PI * 55 * t) * env * 0.85;
+    const s16 = Math.max(-32767, Math.min(32767, Math.round(sample * 32767)));
+    for (let ch = 0; ch < channels; ch++) {
+      pcm.writeInt16LE(s16, (i * channels + ch) * 2);
+    }
+  }
+
+  const bodyLen = 4 + junkChunk.length + fmtChunk.length + 8 + dataBytes;
+  const riff = Buffer.alloc(12);
+  riff.write('RIFF', 0, 4, 'ascii');
+  riff.writeUInt32LE(bodyLen, 4);
+  riff.write('WAVE', 8, 4, 'ascii');
+
+  return Buffer.concat([riff, junkChunk, fmtChunk, dataHeader, pcm]);
+}
+
+test('parseWavBufferMetrics skips extra RIFF chunks and measures WAV audio metrics accurately', () => {
+  const wav = makeSyntheticPulseWav({
+    sampleRate: 22050,
+    channels: 2,
+    durationSec: 6,
+    bpm: 125,
+    includeJunkChunk: true,
+  });
+  const metrics = parseWavBufferMetrics(wav);
+  assert.equal(metrics.sampleRate, 22050);
+  assert.equal(metrics.channels, 2);
+  assert.equal(metrics.bitsPerSample, 16);
+  assert.ok(metrics.durationSec >= 5.9 && metrics.durationSec <= 6.1);
+  assert.ok(metrics.rmsDb < 0 && metrics.rmsDb > -30);
+  assert.ok(metrics.peakDb <= 0 && metrics.peakDb > -3);
+  assert.ok(Math.abs(metrics.bpmEstimate - 125) <= 3);
+});
+
+test('extractFilenameHints parses explicit BPM, key, and Camelot metadata', () => {
+  const hints = extractFilenameHints('01_Deep_Hypnotic_128BPM_F#min_8A_Master.wav');
+  assert.equal(hints.bpm, 128);
+  assert.equal(hints.keyscale, 'A minor');
+  assert.ok(hints.styleTags.includes('mastered club mix'));
+});
+
+test('collectAudioFilesRecursive and writeSideStepDatasetFiles handle unlimited tracks without caps', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pe-unlimited-wav-'));
+  try {
+    const nestedA = path.join(tmpRoot, 'batch_a');
+    const nestedB = path.join(tmpRoot, 'batch_b', 'deep');
+    fs.mkdirSync(nestedA, { recursive: true });
+    fs.mkdirSync(nestedB, { recursive: true });
+
+    const miniWav = makeSyntheticPulseWav({
+      sampleRate: 16000,
+      channels: 1,
+      durationSec: 3.5,
+      bpm: 130,
+    });
+
+    // Generate 65 WAV tracks across nested subfolders to confirm zero artificial limits
+    for (let i = 1; i <= 65; i++) {
+      const dir = i % 2 === 0 ? nestedA : nestedB;
+      fs.writeFileSync(path.join(dir, `track_${String(i).padStart(3, '0')}_130bpm_Am.wav`), miniWav);
+    }
+
+    const found = collectAudioFilesRecursive([tmpRoot]);
+    assert.equal(found.length, 65);
+
+    const analyzed = found.map((fp) =>
+      analyzeTrackNode(fp, {
+        rootDir: tmpRoot,
+        triggerTag: 'my_club_tag',
+        styleHint: 'melodic techno',
+      })
+    );
+    assert.equal(analyzed.length, 65);
+    assert.ok(analyzed[0].caption.includes('my_club_tag'));
+    assert.equal(analyzed[0].bpm, 130);
+    assert.equal(analyzed[0].keyscale, 'A minor');
+
+    const datasetOut = path.join(tmpRoot, 'dataset_out');
+    const built = writeSideStepDatasetFiles(analyzed, datasetOut, {
+      datasetName: 'unlimited_65',
+      triggerTag: 'my_club_tag',
+      styleHint: 'melodic techno',
+      linkOrCopyAudio: true,
+    });
+
+    assert.equal(built.sampleCount, 65);
+    assert.ok(fs.existsSync(built.datasetJsonPath));
+    const parsedJson = JSON.parse(fs.readFileSync(built.datasetJsonPath, 'utf8'));
+    assert.equal(parsedJson.metadata.num_samples, 65);
+    assert.equal(parsedJson.samples.length, 65);
+
+    const firstSidecar = path.join(built.audioDir, 'track_001_130bpm_Am.txt');
+    assert.ok(fs.existsSync(firstSidecar));
+    const sidecarText = fs.readFileSync(firstSidecar, 'utf8');
+    assert.ok(sidecarText.includes('caption: my_club_tag'));
+    assert.ok(sidecarText.includes('bpm: 130'));
+    assert.ok(sidecarText.includes('key: A minor'));
+    assert.ok(sidecarText.includes('is_instrumental: true'));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

@@ -4,7 +4,12 @@ import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
 import { AceStepManager, type AceStepModelBundle } from './acestep/aceStepManager';
-import type { AceStepGeneratePayload } from '../src/types/acestep';
+import { AceStepTrainerManager } from './acestep/aceStepTrainer';
+import type {
+  AceStepGeneratePayload,
+  AceStepTrainPayload,
+  WavTrackAnalysis,
+} from '../src/types/acestep';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
 import { closeSplashWindow, createSplashWindow, updateSplashProgress } from './splash';
 import {
@@ -23,6 +28,7 @@ import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 const ollamaManager = new OllamaManager();
 const llmClient = new LocalLlmClient();
 const aceStepManager = new AceStepManager();
+const aceStepTrainer = new AceStepTrainerManager(aceStepManager);
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -106,6 +112,7 @@ app.whenReady().then(() => {
 });
 
 app.on('will-quit', () => {
+  aceStepTrainer.cancel();
   aceStepManager.stop();
 });
 
@@ -367,3 +374,91 @@ ipcMain.handle('acestep:save-wav-as', async (_event, sourcePath: string) => {
   await fs.copyFile(sourcePath, res.filePath);
   return { saved: true, filePath: res.filePath };
 });
+
+ipcMain.handle('acestep-trainer:status', () => aceStepTrainer.getStatus());
+ipcMain.handle('acestep-trainer:pick-files', async () => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showOpenDialog(win ?? undefined!, {
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      {
+        name: 'Audio Tracks (WAV / FLAC / MP3 / OGG / AIFF)',
+        extensions: ['wav', 'flac', 'mp3', 'ogg', 'm4a', 'aiff', 'aif'],
+      },
+    ],
+  });
+  if (res.canceled || res.filePaths.length === 0) return { canceled: true, filePaths: [] };
+  return { canceled: false, filePaths: res.filePaths };
+});
+ipcMain.handle('acestep-trainer:pick-folder', async () => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showOpenDialog(win ?? undefined!, {
+    properties: ['openDirectory'],
+  });
+  if (res.canceled || res.filePaths.length === 0) return { canceled: true };
+  return { canceled: false, dirPath: res.filePaths[0] };
+});
+ipcMain.handle(
+  'acestep-trainer:analyze-tracks',
+  (
+    _event,
+    payload: {
+      inputPaths: string[];
+      triggerTag?: string;
+      styleHint?: string;
+      existingTracks?: WavTrackAnalysis[];
+    }
+  ) =>
+    aceStepTrainer.analyzeTracks(
+      payload.inputPaths,
+      {
+        triggerTag: payload.triggerTag,
+        styleHint: payload.styleHint,
+        existingTracks: payload.existingTracks,
+      },
+      (ev) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('acestep-trainer:progress', ev);
+        }
+      }
+    )
+);
+ipcMain.handle(
+  'acestep-trainer:export-dataset',
+  (
+    _event,
+    payload: {
+      tracks: WavTrackAnalysis[];
+      datasetName: string;
+      triggerTag?: string;
+      styleHint?: string;
+    }
+  ) =>
+    aceStepTrainer.exportDatasetOnly(payload.tracks, {
+      datasetName: payload.datasetName,
+      triggerTag: payload.triggerTag,
+      styleHint: payload.styleHint,
+    })
+);
+ipcMain.handle('acestep-trainer:start-train', (_event, payload: AceStepTrainPayload) =>
+  aceStepTrainer.startOneClickTrain(payload, (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep-trainer:progress', ev);
+    }
+  })
+);
+ipcMain.handle('acestep-trainer:cancel', () => aceStepTrainer.cancel());
+ipcMain.handle(
+  'acestep-trainer:open-dir',
+  async (_event, kind: 'datasets' | 'adapters' | 'runs') => {
+    const dir =
+      kind === 'adapters'
+        ? aceStepManager.getAdaptersDir()
+        : kind === 'runs'
+        ? aceStepTrainer.getRunsDir()
+        : aceStepTrainer.getDatasetsDir();
+    await fs.mkdir(dir, { recursive: true });
+    await shell.openPath(dir);
+    return { ok: true, dir };
+  }
+);

@@ -2,10 +2,16 @@
 
 import type { ProducerDnaSignature } from './data/producerDnaDatabase.ts';
 import type {
+  AceStepDatasetSummary,
   AceStepGeneratePayload,
   AceStepGenerateResult,
   AceStepProgressEvent,
   AceStepStatus,
+  AceStepTrainPayload,
+  AceStepTrainResult,
+  AceStepTrainerProgressEvent,
+  AceStepTrainerStatus,
+  WavTrackAnalysis,
 } from './types/acestep.ts';
 import type {
   ConceptSparkOption,
@@ -191,6 +197,25 @@ export interface ElectronAPI {
   openAceStepOutputDir: (filePath?: string) => Promise<{ ok: boolean; dir?: string }>;
   saveAceStepWavAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
   onAceStepProgress: (listener: (ev: AceStepProgressEvent) => void) => () => void;
+  getAceStepTrainerStatus: () => Promise<AceStepTrainerStatus>;
+  pickAceStepTrainingFiles: () => Promise<{ canceled: boolean; filePaths: string[] }>;
+  pickAceStepTrainingFolder: () => Promise<{ canceled: boolean; dirPath?: string }>;
+  analyzeAceStepDatasetTracks: (payload: {
+    inputPaths: string[];
+    triggerTag?: string;
+    styleHint?: string;
+    existingTracks?: WavTrackAnalysis[];
+  }) => Promise<AceStepDatasetSummary>;
+  exportAceStepDatasetOnly: (payload: {
+    tracks: WavTrackAnalysis[];
+    datasetName: string;
+    triggerTag?: string;
+    styleHint?: string;
+  }) => Promise<AceStepDatasetSummary>;
+  startAceStepTraining: (payload: AceStepTrainPayload) => Promise<AceStepTrainResult>;
+  cancelAceStepTraining: () => Promise<{ ok: boolean }>;
+  openAceStepTrainerDir: (kind: 'datasets' | 'adapters' | 'runs') => Promise<{ ok: boolean; dir: string }>;
+  onAceStepTrainerProgress: (listener: (ev: AceStepTrainerProgressEvent) => void) => () => void;
 }
 
 declare global {

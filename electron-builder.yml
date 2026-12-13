@@ -11,6 +11,8 @@ files:
 extraResources:
   - from: ableton-remote-script
     to: ableton-remote-script
+  - from: scripts/analyze_wav_dataset.py
+    to: scripts/analyze_wav_dataset.py
 win:
   target:
     - target: nsis

@@ -24,6 +24,7 @@ export interface AceStepModelInventory {
   lm: string[];
   textEnc: string[];
   vae: string[];
+  adapters: string[];
   hasTurboModel: boolean;
   hasBaseModel: boolean;
   hasSynthCore: boolean;
@@ -63,6 +64,101 @@ export interface AceStepGeneratePayload {
   legoTrack?: AceStepLegoTrack;
   outputDir?: string;
   activeOllamaModel?: string;
+  adapter?: string;
+  adapterScale?: number;
+}
+
+export type AceStepAdapterType = 'lora' | 'lokr' | 'dora' | 'loha' | 'oft';
+
+export type AceStepModelVariant = 'turbo' | 'base' | 'sft';
+
+export interface WavTrackAnalysis {
+  id: string;
+  filePath: string;
+  fileName: string;
+  relativePath: string;
+  format: string;
+  fileSizeBytes: number;
+  sampleRate: number;
+  channels: number;
+  bitsPerSample: number;
+  durationSec: number;
+  bpm: number;
+  keyscale: string;
+  timesignature: string;
+  rmsDb: number;
+  peakDb: number;
+  dynamicRangeDb: number;
+  spectralCentroidHz: number;
+  brightness: 'dark' | 'warm' | 'balanced' | 'bright' | 'crisp';
+  energy: 'ambient' | 'chill' | 'groovy' | 'energetic' | 'peak-time';
+  caption: string;
+  lyrics: string;
+  isInstrumental: boolean;
+  analysisEngine: 'python-librosa' | 'python-fft' | 'python-rms' | 'node-riff' | 'edited';
+  analyzedAt: string;
+}
+
+export interface AceStepDatasetSummary {
+  datasetDir: string;
+  trackCount: number;
+  totalDurationSec: number;
+  datasetJsonPath?: string;
+  tracks: WavTrackAnalysis[];
+}
+
+export interface AceStepTrainerStatus {
+  hasVenv: boolean;
+  hasSideStep: boolean;
+  hasHuggingFaceCheckpoint: boolean;
+  checkpointDir: string;
+  adaptersDir: string;
+  datasetDir: string;
+  installedAdapters: string[];
+  gpuDetected: string;
+  vramTotalMb: number;
+  isRunning: boolean;
+  stage: string;
+  progress: number;
+  lastError?: string;
+  pythonPath?: string;
+}
+
+export interface AceStepTrainPayload {
+  adapterName: string;
+  triggerTag: string;
+  styleHint?: string;
+  adapterType: AceStepAdapterType;
+  modelVariant: AceStepModelVariant;
+  epochs: number;
+  learningRate: number;
+  loraRank: number;
+  maxDurationSec: number;
+  normalizeMode: 'none' | 'peak' | 'lufs';
+  targetLufs: number;
+  lowVram8Gb: boolean;
+  runAnalyzePass: boolean;
+  datasetDir?: string;
+  tracks: WavTrackAnalysis[];
+  activeOllamaModel?: string;
+}
+
+export interface AceStepTrainResult {
+  ok: boolean;
+  adapterName: string;
+  adapterPath?: string;
+  datasetDir: string;
+  trackCount: number;
+  elapsedMs: number;
+  message: string;
+  logPath?: string;
+}
+
+export interface AceStepTrainerProgressEvent {
+  stage: string;
+  progress: number;
+  message: string;
+  logLine?: string;
 }
 
 export interface AceStepGenerateResult {

@@ -92,6 +92,14 @@ export class AceStepManager {
     return path.join(this.getBaseDir(), 'models');
   }
 
+  getAdaptersDir(): string {
+    const workspaceAdapters = path.join(process.cwd(), 'acestep', 'adapters');
+    if (fs.existsSync(workspaceAdapters)) return workspaceAdapters;
+    const workspaceModels = path.join(process.cwd(), 'acestep', 'models');
+    if (fs.existsSync(workspaceModels)) return workspaceAdapters;
+    return path.join(this.getBaseDir(), 'adapters');
+  }
+
   private getSettingsFile(): string {
     return path.join(this.getBaseDir(), 'settings.json');
   }
@@ -159,6 +167,7 @@ export class AceStepManager {
     const lm: string[] = [];
     const textEnc: string[] = [];
     const vae: string[] = [];
+    const adapters = this.scanAdaptersOnDisk();
 
     if (fs.existsSync(dir)) {
       for (const file of fs.readdirSync(dir)) {
@@ -176,10 +185,35 @@ export class AceStepManager {
       lm,
       textEnc,
       vae,
+      adapters,
       hasTurboModel: dit.some((d) => d.toLowerCase().includes('turbo')),
       hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
       hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
     };
+  }
+
+  scanAdaptersOnDisk(): string[] {
+    const adaptersDir = this.getAdaptersDir();
+    if (!fs.existsSync(adaptersDir)) return [];
+    const found: string[] = [];
+    try {
+      for (const entry of fs.readdirSync(adaptersDir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          const cfg = path.join(adaptersDir, entry.name, 'adapter_config.json');
+          const hasSafetensors = fs
+            .readdirSync(path.join(adaptersDir, entry.name))
+            .some((f) => f.toLowerCase().endsWith('.safetensors'));
+          if (fs.existsSync(cfg) || hasSafetensors) {
+            found.push(entry.name);
+          }
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.safetensors')) {
+          found.push(entry.name);
+        }
+      }
+    } catch {
+      // ignore unreadable adapter entries
+    }
+    return found.sort((a, b) => a.localeCompare(b));
   }
 
   private async isServerHealthy(): Promise<boolean> {
@@ -203,16 +237,19 @@ export class AceStepManager {
         lm?: string[];
         text_enc?: string[];
         vae?: string[];
+        adapters?: string[];
       };
       const dit = Array.isArray(data.dit) ? data.dit : [];
       const lm = Array.isArray(data.lm) ? data.lm : [];
       const textEnc = Array.isArray(data.text_enc) ? data.text_enc : [];
       const vae = Array.isArray(data.vae) ? data.vae : [];
+      const adapters = Array.isArray(data.adapters) ? data.adapters : [];
       return {
         dit,
         lm,
         textEnc,
         vae,
+        adapters,
         hasTurboModel: dit.some((d) => d.toLowerCase().includes('turbo')),
         hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
         hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
@@ -227,11 +264,15 @@ export class AceStepManager {
     const running = await this.isServerHealthy();
     const diskInventory = this.scanModelsOnDisk();
     const liveInventory = running ? await this.fetchLiveProps() : null;
+    const adapters = Array.from(
+      new Set([...(diskInventory.adapters || []), ...(liveInventory?.adapters || [])])
+    ).sort((a, b) => a.localeCompare(b));
     const models: AceStepModelInventory = {
       dit: liveInventory?.dit?.length ? liveInventory.dit : diskInventory.dit,
       lm: liveInventory?.lm?.length ? liveInventory.lm : diskInventory.lm,
       textEnc: liveInventory?.textEnc?.length ? liveInventory.textEnc : diskInventory.textEnc,
       vae: liveInventory?.vae?.length ? liveInventory.vae : diskInventory.vae,
+      adapters,
       hasTurboModel: liveInventory?.hasTurboModel ?? diskInventory.hasTurboModel,
       hasBaseModel: liveInventory?.hasBaseModel ?? diskInventory.hasBaseModel,
       hasSynthCore: liveInventory?.hasSynthCore ?? diskInventory.hasSynthCore,
@@ -264,7 +305,9 @@ export class AceStepManager {
     }
 
     const modelsDir = this.getModelsDir();
+    const adaptersDir = this.getAdaptersDir();
     fs.mkdirSync(modelsDir, { recursive: true });
+    fs.mkdirSync(adaptersDir, { recursive: true });
 
     const args = [
       '--models',
@@ -274,6 +317,9 @@ export class AceStepManager {
       '--port',
       String(this.port),
     ];
+    if (this.scanAdaptersOnDisk().length > 0) {
+      args.push('--adapters', adaptersDir);
+    }
 
     try {
       this.serverProc = spawn(binary, args, {
@@ -317,6 +363,12 @@ export class AceStepManager {
     }
   }
 
+  async restart(): Promise<AceStepStatus> {
+    this.stop();
+    await new Promise((r) => setTimeout(r, 400));
+    return this.start();
+  }
+
   async cancelCurrentJob(): Promise<{ ok: boolean }> {
     if (!this.activeJobId) return { ok: false };
     try {
@@ -329,14 +381,28 @@ export class AceStepManager {
     }
   }
 
-  private async releaseOllamaVram(activeModel?: string): Promise<void> {
-    if (!activeModel) return;
+  async releaseOllamaVram(activeModel?: string): Promise<void> {
     try {
-      await fetch('http://127.0.0.1:11434/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: activeModel, keep_alive: 0, messages: [] }),
-      });
+      const modelsToUnload = new Set<string>();
+      if (activeModel) modelsToUnload.add(activeModel);
+      try {
+        const psRes = await fetch('http://127.0.0.1:11434/api/ps');
+        if (psRes.ok) {
+          const ps = (await psRes.json()) as { models?: Array<{ name?: string }> };
+          for (const m of ps.models || []) {
+            if (m.name) modelsToUnload.add(m.name);
+          }
+        }
+      } catch {
+        // ignore ps lookup failure
+      }
+      for (const m of modelsToUnload) {
+        await fetch('http://127.0.0.1:11434/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: m, keep_alive: 0, messages: [] }),
+        });
+      }
     } catch {
       // Ollama not running or unreachable; safe to ignore
     }
