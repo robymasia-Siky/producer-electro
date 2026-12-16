@@ -46,6 +46,32 @@ export class CoverArtManager {
     }
   }
 
+  private getPrivateCloudFile(): string {
+    try {
+      return path.join(app.getPath('userData'), 'cover-cloud.json');
+    } catch {
+      return path.join(os.homedir(), '.producer-electro', 'cover-cloud.json');
+    }
+  }
+
+  private readPrivateCloudSettings(): {
+    cloudflareAccountId?: string;
+    cloudflareApiToken?: string;
+    huggingfaceToken?: string;
+  } {
+    try {
+      const fp = this.getPrivateCloudFile();
+      if (!fs.existsSync(fp)) return {};
+      return JSON.parse(fs.readFileSync(fp, 'utf8')) as {
+        cloudflareAccountId?: string;
+        cloudflareApiToken?: string;
+        huggingfaceToken?: string;
+      };
+    } catch {
+      return {};
+    }
+  }
+
   private findCoverPython(): string | null {
     const candidates = [
       process.platform === 'win32'
@@ -99,10 +125,12 @@ export class CoverArtManager {
   getStatus(): CoverArtLocalStatus {
     const py = this.findCoverPython();
     const hasDiffusers = py ? this.hasDiffusersInstalled(py) : false;
+    const priv = this.readPrivateCloudSettings();
     return {
       hasPython: Boolean(py),
       hasDiffusers,
       hasSdxlModel: this.hasSdxlCached(),
+      hasPrivateCloudflare: Boolean(priv.cloudflareAccountId && priv.cloudflareApiToken),
       gpuDetected: this.detectGpu(),
       outputDir: this.getOutputDir(),
     };
@@ -245,9 +273,12 @@ export class CoverArtManager {
     }
 
     try {
+      const priv = this.readPrivateCloudSettings();
       if (payload.engine === 'cloudflare-flux') {
-        const accountId = payload.cloudSettings?.cloudflareAccountId?.trim();
-        const token = payload.cloudSettings?.cloudflareApiToken?.trim();
+        const accountId =
+          payload.cloudSettings?.cloudflareAccountId?.trim() || priv.cloudflareAccountId?.trim();
+        const token =
+          payload.cloudSettings?.cloudflareApiToken?.trim() || priv.cloudflareApiToken?.trim();
         if (!accountId || !token) {
           return {
             ok: false,

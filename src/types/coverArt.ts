@@ -38,6 +38,7 @@ export interface CoverArtLocalStatus {
   hasPython: boolean;
   hasDiffusers: boolean;
   hasSdxlModel: boolean;
+  hasPrivateCloudflare?: boolean;
   gpuDetected: string;
   outputDir: string;
 }

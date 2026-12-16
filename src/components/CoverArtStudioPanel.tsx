@@ -180,21 +180,29 @@ export const CoverArtStudioPanel: React.FC<CoverArtStudioPanelProps> = ({
           </div>
 
           {engine === 'cloudflare-flux' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={cloudSettings.cloudflareAccountId}
-                onChange={(e) => updateCloudField('cloudflareAccountId', e.target.value)}
-                placeholder="Cloudflare Account ID"
-                className="rounded bg-[#07090D] border border-[#1E2433] px-2 py-1 text-[11px] text-slate-200 font-mono"
-              />
-              <input
-                type="password"
-                value={cloudSettings.cloudflareApiToken}
-                onChange={(e) => updateCloudField('cloudflareApiToken', e.target.value)}
-                placeholder="Cloudflare Workers AI Token"
-                className="rounded bg-[#07090D] border border-[#1E2433] px-2 py-1 text-[11px] text-slate-200 font-mono"
-              />
+            <div className="space-y-1.5">
+              {localStatus?.hasPrivateCloudflare && (
+                <div className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                  <span>Account Cloudflare privato configurato in locale sul tuo PC (non su GitHub)</span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={cloudSettings.cloudflareAccountId}
+                  onChange={(e) => updateCloudField('cloudflareAccountId', e.target.value)}
+                  placeholder={localStatus?.hasPrivateCloudflare ? 'Account ID già salvato in privato' : 'Cloudflare Account ID'}
+                  className="rounded bg-[#07090D] border border-[#1E2433] px-2 py-1 text-[11px] text-slate-200 font-mono"
+                />
+                <input
+                  type="password"
+                  value={cloudSettings.cloudflareApiToken}
+                  onChange={(e) => updateCloudField('cloudflareApiToken', e.target.value)}
+                  placeholder={localStatus?.hasPrivateCloudflare ? 'Token già salvato in privato' : 'Cloudflare Workers AI Token'}
+                  className="rounded bg-[#07090D] border border-[#1E2433] px-2 py-1 text-[11px] text-slate-200 font-mono"
+                />
+              </div>
             </div>
           )}
 
