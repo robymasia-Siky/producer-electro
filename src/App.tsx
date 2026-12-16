@@ -408,7 +408,13 @@ export default function App() {
   }, [config, learnedExamples, ollamaStatus, refreshOllamaStatus]);
 
   const handleGenerate = useCallback(async (overrideConfig?: ProducerConfig) => {
-    const target = overrideConfig ?? config;
+    const isValidOverride = Boolean(
+      overrideConfig &&
+        typeof overrideConfig === 'object' &&
+        'subGenre' in overrideConfig &&
+        'bpm' in overrideConfig
+    );
+    const target = isValidOverride ? overrideConfig! : config;
     setIsGenerating(true);
     setCurrentVote(null);
     setCloudShareState('idle');
@@ -419,11 +425,15 @@ export default function App() {
         target.generationMode === 'ollama' &&
         window.electronAPI?.generatePrompt
       ) {
-        const relevantGold = findRelevantGoldExamples(target, learnedExamples, 2);
-        nextResult = (await window.electronAPI.generatePrompt({
-          config: target,
-          goldExamples: relevantGold,
-        })) as GeneratedPromptResult;
+        try {
+          const relevantGold = findRelevantGoldExamples(target, learnedExamples, 2);
+          nextResult = (await window.electronAPI.generatePrompt({
+            config: target,
+            goldExamples: relevantGold,
+          })) as GeneratedPromptResult;
+        } catch {
+          nextResult = buildDeterministicPrompt(target);
+        }
       } else {
         nextResult = buildDeterministicPrompt(target);
       }
@@ -804,7 +814,7 @@ export default function App() {
               result={result}
               quality={quality}
               isGenerating={isGenerating}
-              onGenerate={handleGenerate}
+              onGenerate={() => void handleGenerate()}
               onAddToAB={handleAddToAB}
               currentVote={currentVote}
               onVote={handleVote}
