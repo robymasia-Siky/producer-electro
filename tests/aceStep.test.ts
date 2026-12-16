@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  buildAceFlashRequestBody,
   buildAceStepRequestBody,
   extractAudioFromMultipartMixed,
   parseAceStepPropsInventory,
@@ -439,4 +440,38 @@ test('parseAceStepPropsInventory parses nested models and embedding key from liv
   assert.equal(parsed.hasBaseModel, true);
   assert.deepEqual(parsed.textEnc, ['Qwen3-Embedding-0.6B-Q8_0.gguf']);
   assert.deepEqual(parsed.adapters, ['my_techno_lora']);
+});
+
+test('buildAceFlashRequestBody builds ACE-Music-V1-Flash /api/sessions payload cleanly', () => {
+  const inst = buildAceFlashRequestBody({
+    caption: 'Melodic Techno, 126 BPM, analog rolling bassline',
+    lyrics: '[Instrumental]',
+    trackTitle: 'FlashClub',
+    bpm: 126,
+    keyscale: 'A minor',
+    durationSec: 120,
+    vocalLanguage: 'Italiano',
+    isInstrumental: true,
+    preserveCaption: true,
+    generateAbcScore: true,
+  });
+  assert.equal(inst.caption, 'Melodic Techno, 126 BPM, analog rolling bassline');
+  assert.equal(inst.lyrics, '');
+  assert.equal(inst.bpm, 126);
+  assert.equal(inst.keyscale, 'A minor');
+  assert.equal(inst.abc, true);
+  assert.equal(inst.plan_caption_prompt, true);
+  assert.equal(inst.language, undefined);
+
+  const vocal = buildAceFlashRequestBody({
+    caption: 'Electro Pop, 122 BPM, crisp vocals',
+    lyrics: '[Verse 1]\nSotto le luci del club',
+    trackTitle: 'FlashVocal',
+    bpm: 122,
+    durationSec: 90,
+    vocalLanguage: 'Italiano',
+    isInstrumental: false,
+  });
+  assert.equal(vocal.lyrics, '[Verse 1]\nSotto le luci del club');
+  assert.equal(vocal.language, 'it');
 });

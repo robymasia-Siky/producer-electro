@@ -182,3 +182,32 @@ export interface AceStepProgressEvent {
   downloadedMb?: number;
   totalMb?: number;
 }
+
+export type AceMusicEngineChoice = 'acestep-1.5' | 'ace-flash';
+
+export interface AceFlashStatus {
+  binaryFound: boolean;
+  binaryPath: string | null;
+  running: boolean;
+  readiness: 'offline' | 'warming' | 'ready' | 'failed';
+  port: number;
+  lmBackend?: string;
+  audioBackend?: string;
+  audioDevice?: string;
+  backendError?: string;
+}
+
+export interface AceFlashGeneratePayload {
+  caption: string;
+  lyrics: string;
+  trackTitle: string;
+  bpm: number;
+  keyscale?: string;
+  durationSec: number;
+  vocalLanguage?: string;
+  isInstrumental?: boolean;
+  preserveCaption?: boolean;
+  generateAbcScore?: boolean;
+  outputDir?: string;
+  activeOllamaModel?: string;
+}

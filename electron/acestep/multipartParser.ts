@@ -2,6 +2,7 @@
  * Pure parsers and request builders for ServeurpersoCom/acestep.cpp (ace-server)
  */
 import type {
+  AceFlashGeneratePayload,
   AceStepGeneratePayload,
   AceStepModelInventory,
 } from '../../src/types/acestep.ts';
@@ -214,4 +215,41 @@ export function parseAceStepPropsInventory(
     hasBaseModel: dit.some((d) => d.toLowerCase().includes('base')),
     hasSynthCore: dit.length > 0 && textEnc.length > 0 && vae.length > 0,
   };
+}
+
+/**
+ * Builds `POST /api/sessions` JSON payload for `ACE-Music/ACE-Music-V1-Flash`.
+ */
+export function buildAceFlashRequestBody(
+  payload: AceFlashGeneratePayload
+): Record<string, unknown> {
+  const isInst = Boolean(
+    payload.isInstrumental || payload.lyrics.trim() === '[Instrumental]'
+  );
+  const caption = payload.caption.trim();
+
+  const body: Record<string, unknown> = {
+    caption,
+    lyrics: isInst ? '' : payload.lyrics.trim(),
+    duration: payload.durationSec > 0 ? Math.round(payload.durationSec) : 60,
+    timesignature: '4',
+    abc: Boolean(payload.generateAbcScore),
+    streaming: false,
+  };
+
+  if (payload.bpm > 0) {
+    body.bpm = Math.round(payload.bpm);
+  }
+  if (payload.keyscale && payload.keyscale !== 'AI Decide') {
+    body.keyscale = payload.keyscale;
+  }
+  if (!isInst && payload.vocalLanguage) {
+    body.language = mapLanguageToAceCode(payload.vocalLanguage);
+  }
+  if (payload.preserveCaption && caption.length > 0) {
+    body.plan_caption = caption.slice(0, 2048);
+    body.plan_caption_prompt = true;
+  }
+
+  return body;
 }

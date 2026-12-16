@@ -2,6 +2,8 @@
 
 import type { ProducerDnaSignature } from './data/producerDnaDatabase.ts';
 import type {
+  AceFlashGeneratePayload,
+  AceFlashStatus,
   AceStepDatasetSummary,
   AceStepGeneratePayload,
   AceStepGenerateResult,
@@ -195,6 +197,12 @@ export interface ElectronAPI {
   installAllAceStep: (
     includeBase?: boolean
   ) => Promise<{ ok: boolean; status?: AceStepStatus; error?: string }>;
+  getAceFlashStatus: () => Promise<AceFlashStatus>;
+  installAceFlash: () => Promise<{ ok: boolean; status?: AceFlashStatus; error?: string }>;
+  startAceFlash: () => Promise<AceFlashStatus>;
+  stopAceFlash: () => Promise<AceFlashStatus>;
+  cancelAceFlashJob: () => Promise<{ ok: boolean }>;
+  generateAceFlashAudio: (payload: AceFlashGeneratePayload) => Promise<AceStepGenerateResult>;
   reloadApp: () => Promise<{ ok: boolean }>;
   pickAceStepAudio: () => Promise<{ canceled: boolean; filePath?: string }>;
   pickAceStepOutputDir: () => Promise<{ canceled: boolean; dirPath?: string }>;

@@ -25,6 +25,8 @@ import { formatDurationMmSs, getEffectiveDurationSec } from '../utils/producerBr
 import { prepareAceStepPromptInputs } from '../utils/aceStepPromptBridge.ts';
 import type { GeneratedPromptResult, ProducerConfig } from '../types/producer.ts';
 import type {
+  AceFlashStatus,
+  AceMusicEngineChoice,
   AceStepGenerateResult,
   AceStepLegoTrack,
   AceStepProgressEvent,
@@ -114,6 +116,9 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   justReloadedAfterSetup = false,
 }) => {
   const [status, setStatus] = useState<AceStepStatus | null>(null);
+  const [activeEngine, setActiveEngine] = useState<AceMusicEngineChoice>('acestep-1.5');
+  const [flashStatus, setFlashStatus] = useState<AceFlashStatus | null>(null);
+  const [generateAbcScore, setGenerateAbcScore] = useState(false);
   const [taskType, setTaskType] = useState<AceStepTaskType>('text2music');
   const [srcAudioPath, setSrcAudioPath] = useState('');
   const [refAudioPath, setRefAudioPath] = useState('');
@@ -196,10 +201,15 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   }, []);
 
   const refreshStatus = useCallback(async () => {
-    if (!window.electronAPI?.getAceStepStatus) return;
     try {
-      const st = await window.electronAPI.getAceStepStatus();
-      setStatus(st);
+      if (window.electronAPI?.getAceStepStatus) {
+        const st = await window.electronAPI.getAceStepStatus();
+        setStatus(st);
+      }
+      if (window.electronAPI?.getAceFlashStatus) {
+        const fst = await window.electronAPI.getAceFlashStatus();
+        setFlashStatus(fst);
+      }
     } catch {
       // ignore outside desktop
     }
@@ -442,33 +452,50 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
     try {
       const trackTitle = result?.trackTitle || `${config.subGenre} Session`;
       const isInst = config.vocalMode === 'instrumental' && activeLyrics.trim() === '[Instrumental]';
-      const res = await window.electronAPI.generateAceStepAudio({
-        taskType,
-        caption: activeCaption,
-        lyrics: activeLyrics,
-        trackTitle,
-        bpm: config.bpm,
-        keyscale: config.key,
-        durationSec,
-        vocalLanguage: config.primaryLanguage,
-        useLm,
-        solver,
-        inferenceSteps: inferenceSteps > 0 ? inferenceSteps : undefined,
-        coverNoFsq,
-        srcAudioPath: taskType === 'text2music' ? undefined : srcAudioPath,
-        refAudioPath: refAudioPath || undefined,
-        audioCoverStrength,
-        coverNoiseStrength,
-        repaintingStart: repaintStart,
-        repaintingEnd: repaintEnd,
-        legoTrack,
-        outputDir: status?.outputDir,
-        activeOllamaModel: config.ollamaModel,
-        adapter: selectedAdapter || undefined,
-        adapterScale: selectedAdapter ? adapterScale : undefined,
-        preserveCaption,
-        isInstrumental: isInst,
-      });
+
+      const res =
+        activeEngine === 'ace-flash'
+          ? await window.electronAPI.generateAceFlashAudio({
+              caption: activeCaption,
+              lyrics: activeLyrics,
+              trackTitle,
+              bpm: config.bpm,
+              keyscale: config.key,
+              durationSec,
+              vocalLanguage: config.primaryLanguage,
+              isInstrumental: isInst,
+              preserveCaption,
+              generateAbcScore,
+              outputDir: status?.outputDir,
+              activeOllamaModel: config.ollamaModel,
+            })
+          : await window.electronAPI.generateAceStepAudio({
+              taskType,
+              caption: activeCaption,
+              lyrics: activeLyrics,
+              trackTitle,
+              bpm: config.bpm,
+              keyscale: config.key,
+              durationSec,
+              vocalLanguage: config.primaryLanguage,
+              useLm,
+              solver,
+              inferenceSteps: inferenceSteps > 0 ? inferenceSteps : undefined,
+              coverNoFsq,
+              srcAudioPath: taskType === 'text2music' ? undefined : srcAudioPath,
+              refAudioPath: refAudioPath || undefined,
+              audioCoverStrength,
+              coverNoiseStrength,
+              repaintingStart: repaintStart,
+              repaintingEnd: repaintEnd,
+              legoTrack,
+              outputDir: status?.outputDir,
+              activeOllamaModel: config.ollamaModel,
+              adapter: selectedAdapter || undefined,
+              adapterScale: selectedAdapter ? adapterScale : undefined,
+              preserveCaption,
+              isInstrumental: isInst,
+            });
       setLastOutput(res);
       if (!res.ok) {
         setErrorMsg(res.error || 'Generazione fallita.');
@@ -494,7 +521,52 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
   };
 
   const handleCancel = async () => {
-    await window.electronAPI?.cancelAceStepJob?.();
+    if (activeEngine === 'ace-flash') {
+      await window.electronAPI?.cancelAceFlashJob?.();
+    } else {
+      await window.electronAPI?.cancelAceStepJob?.();
+    }
+  };
+
+  const handleInstallFlash = async () => {
+    if (!window.electronAPI?.installAceFlash) return;
+    setBusyAction('setup');
+    setErrorMsg(null);
+    setSetupCompletionMsg(null);
+    setProgress({
+      scope: 'setup',
+      pct: 5,
+      stepLabel: 'Installer Flash',
+      message: 'Installazione ACE Music V1 Flash in corso...',
+    });
+    try {
+      const res = await window.electronAPI.installAceFlash();
+      await refreshStatus();
+      if (!res.ok) {
+        setErrorMsg(res.error || 'Installazione ACE Music V1 Flash non riuscita.');
+        setProgress(null);
+      } else {
+        setSetupCompletionMsg('ACE Music V1 Flash installato! Avvia il servizio per iniziare a creare.');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleToggleFlashServer = async () => {
+    if (!window.electronAPI) return;
+    setBusyAction('server');
+    setErrorMsg(null);
+    try {
+      const fst = flashStatus?.running
+        ? await window.electronAPI.stopAceFlash()
+        : await window.electronAPI.startAceFlash();
+      setFlashStatus(fst);
+      if (fst.backendError) setErrorMsg(fst.backendError);
+    } finally {
+      setBusyAction(null);
+      setProgress(null);
+    }
   };
 
   const hasCore = Boolean(status?.models.hasSynthCore);
@@ -513,10 +585,14 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           </div>
           <div>
             <h2 className="text-sm font-bold tracking-wide text-slate-100 uppercase">
-              ACE-Step.cpp — Generatore Audio Locale (GGML C++)
+              {activeEngine === 'ace-flash'
+                ? 'ACE Music V1 Flash — Generatore 48kHz Streaming (2B Looped)'
+                : 'ACE-Step 1.5 — Generatore Audio Locale (GGML C++)'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Tutte le modalità: Text2Music, Cover/Remix, Repaint, Lego, Extract &amp; Complete → WAV + Ableton Live DAW
+              {activeEngine === 'ace-flash'
+                ? 'Massima qualità vocale & aderenza prompt da Producer-AI Pro + partitura ABC → WAV + Ableton Live DAW'
+                : 'Tutte le modalità: Text2Music, Cover/Remix, Repaint, Lego, Extract & Complete + LoRA Custom → WAV + Ableton Live DAW'}
             </p>
           </div>
         </div>
@@ -524,33 +600,183 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] border ${
-              status?.running
+              (activeEngine === 'ace-flash' ? flashStatus?.running : status?.running)
                 ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                : status?.binaryFound
+                : (activeEngine === 'ace-flash' ? flashStatus?.binaryFound : status?.binaryFound)
                   ? 'bg-cyan-500/10 border-cyan-400/30 text-cyan-300'
                   : 'bg-amber-500/10 border-amber-400/30 text-amber-300'
             }`}
           >
             <Cpu className="h-3 w-3" />
-            {status?.running
-              ? `Server Online :${status.port}`
-              : status?.binaryFound
-                ? 'Binario Pronto (Spento)'
-                : 'Binario Da Installare'}
+            {activeEngine === 'ace-flash'
+              ? flashStatus?.running
+                ? `Flash ${flashStatus.readiness} :${flashStatus.port}`
+                : flashStatus?.binaryFound
+                  ? 'Flash Pronto (Spento)'
+                  : 'Flash Da Installare'
+              : status?.running
+                ? `Server Online :${status.port}`
+                : status?.binaryFound
+                  ? 'Binario Pronto (Spento)'
+                  : 'Binario Da Installare'}
           </span>
 
           <button
             type="button"
             onClick={() => void refreshStatus()}
             className="p-1.5 rounded-lg bg-[#08090C] border border-[#1E2433] text-slate-400 hover:text-white cursor-pointer"
-            title="Aggiorna stato ACE-Step"
+            title="Aggiorna stato motori audio"
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Engine & Model Setup Panel */}
+      {/* Dual Engine Switcher */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => setActiveEngine('acestep-1.5')}
+          className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+            activeEngine === 'acestep-1.5'
+              ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-100'
+              : 'bg-[#08090C] border-[#1E2433] text-slate-300 hover:border-slate-600'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span>ACE-Step 1.5 (acestep.cpp)</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-emerald-500/30 text-emerald-300">
+              STEMS &amp; LoRA
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">
+            Text2Music, Cover, Repaint, Lego/Extract Stem, Complete + i tuoi modelli LoRA addestrati.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveEngine('ace-flash')}
+          className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+            activeEngine === 'ace-flash'
+              ? 'bg-amber-500/15 border-amber-400/60 text-amber-100'
+              : 'bg-[#08090C] border-[#1E2433] text-slate-300 hover:border-slate-600'
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span>ACE Music V1 Flash (2B Looped)</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-amber-500/30 text-amber-300">
+              NUOVO · VOCAL #1
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">
+            Brani completi 48kHz stereo fino a 10 min, streaming rapido e partitura ABC opzionale (RTX 4060 ready).
+          </p>
+        </button>
+      </div>
+
+      {/* Flash Engine Panel (when ACE Music V1 Flash is active) */}
+      {activeEngine === 'ace-flash' && (
+        <div className="rounded-xl bg-[#08090C] border border-amber-500/30 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
+                  flashStatus?.binaryFound
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                {flashStatus?.binaryFound && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
+                acemusic: {flashStatus?.binaryFound ? 'Installato' : 'Assente'}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border ${
+                  flashStatus?.readiness === 'ready'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                Servizio :23765: {flashStatus?.readiness ?? 'offline'}
+              </span>
+              {flashStatus?.audioDevice && (
+                <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-200">
+                  {flashStatus.lmBackend || 'lm'} / {flashStatus.audioDevice}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!flashStatus?.binaryFound && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleInstallFlash()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {busyAction === 'setup' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  Installa ACE Music V1 Flash (1-Click)
+                </button>
+              )}
+
+              {flashStatus?.binaryFound && (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => void handleToggleFlashServer()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-50 ${
+                    flashStatus.running
+                      ? 'bg-rose-500/15 border-rose-400/40 text-rose-200 hover:bg-rose-500/25'
+                      : 'bg-amber-500/20 border-amber-400/40 text-amber-200 hover:bg-amber-500/30'
+                  }`}
+                >
+                  {flashStatus.running ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {flashStatus.running ? 'Ferma Flash' : 'Avvia Flash (:23765)'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={generateAbcScore}
+              onChange={(e) => setGenerateAbcScore(e.target.checked)}
+              className="accent-amber-400"
+            />
+            <span>Genera prima la partitura musicale in notazione ABC (melodia &amp; accordi coerenti)</span>
+          </label>
+
+          {progress && progress.scope === 'setup' && (
+            <div className="rounded-lg border border-amber-500/40 bg-slate-900/90 p-3 space-y-1.5">
+              <div className="flex justify-between text-xs">
+                <span className="text-amber-200 font-medium truncate pr-2">{progress.message}</span>
+                <span className="font-mono text-amber-300 font-bold">{progress.pct}%</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-500 to-orange-400 transition-all duration-300"
+                  style={{ width: `${progress.pct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {setupCompletionMsg && (
+            <div className="rounded-lg bg-emerald-500/15 border border-emerald-400/50 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+              <span>{setupCompletionMsg}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Engine & Model Setup Panel (ACE-Step 1.5) */}
+      {activeEngine === 'acestep-1.5' && (
       <div className="rounded-xl bg-[#08090C] border border-[#1E2433] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
@@ -836,8 +1062,10 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* All 6 ACE-Step Task Buttons */}
+      {/* All 6 ACE-Step Task Buttons (ACE-Step 1.5 only) */}
+      {activeEngine === 'acestep-1.5' && (
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <label className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
@@ -881,8 +1109,10 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           })}
         </div>
       </div>
+      )}
 
-      {/* Audio-to-Audio Source + Optional Timbre Reference */}
+      {/* Audio-to-Audio Source + Optional Timbre Reference (ACE-Step 1.5 only) */}
+      {activeEngine === 'acestep-1.5' && (
       <div className="rounded-xl bg-[#08090C] border border-cyan-500/25 p-4 space-y-3">
         {taskType !== 'text2music' && (
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1E2433]">
@@ -1027,6 +1257,7 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Producer-AI Pro -> ACE-Step Live Prompt & Metatags Bridge */}
       <div className="rounded-xl bg-[#08090C] border border-emerald-500/30 p-4 space-y-3">
@@ -1325,9 +1556,11 @@ export const AceStepRack: React.FC<AceStepRackProps> = ({
               Sintesi Locale in Corso...
             </>
           ) : (
-            <>
+              <>
               <Wand2 className="h-4 w-4" />
-              Genera File WAV Locale ({taskType})
+              {activeEngine === 'ace-flash'
+                ? 'Genera Brano 48kHz (ACE Music V1 Flash)'
+                : `Genera File WAV Locale (${taskType})`}
             </>
           )}
         </button>

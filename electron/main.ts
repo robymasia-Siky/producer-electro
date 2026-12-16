@@ -4,8 +4,10 @@ import fs from 'node:fs/promises';
 import { OllamaManager } from './ollama/ollamaManager';
 import { LocalLlmClient } from './ollama/localLlmClient';
 import { AceStepManager, type AceStepModelBundle } from './acestep/aceStepManager';
+import { AceFlashManager } from './acestep/aceFlashManager';
 import { AceStepTrainerManager } from './acestep/aceStepTrainer';
 import type {
+  AceFlashGeneratePayload,
   AceStepGeneratePayload,
   AceStepTrainPayload,
   WavTrackAnalysis,
@@ -28,6 +30,7 @@ import type { LearnedExample, ProducerConfig } from '../src/types/producer';
 const ollamaManager = new OllamaManager();
 const llmClient = new LocalLlmClient();
 const aceStepManager = new AceStepManager();
+const aceFlashManager = new AceFlashManager(aceStepManager);
 const aceStepTrainer = new AceStepTrainerManager(aceStepManager);
 
 let mainWindow: BrowserWindow | null = null;
@@ -114,6 +117,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   aceStepTrainer.cancel();
   aceStepManager.stop();
+  void aceFlashManager.stop();
 });
 
 app.on('window-all-closed', () => {
@@ -345,6 +349,30 @@ ipcMain.handle('acestep:setup-engine', () =>
 );
 ipcMain.handle('acestep:install-all', (_event, includeBase?: boolean) =>
   aceStepManager.installAllRequired(Boolean(includeBase), (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('aceflash:status', () => aceFlashManager.getStatus());
+ipcMain.handle('aceflash:install', () =>
+  aceFlashManager.installFlash((ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('aceflash:start', () =>
+  aceFlashManager.start((ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('acestep:progress', ev);
+    }
+  })
+);
+ipcMain.handle('aceflash:stop', () => aceFlashManager.stop());
+ipcMain.handle('aceflash:cancel', () => aceFlashManager.cancelCurrentJob());
+ipcMain.handle('aceflash:generate', (_event, payload: AceFlashGeneratePayload) =>
+  aceFlashManager.generateAudio(payload, (ev) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('acestep:progress', ev);
     }
