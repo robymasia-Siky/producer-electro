@@ -294,8 +294,8 @@ export class CoverArtManager {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            prompt,
-            num_steps: Math.min(8, Math.max(4, payload.steps || 6)),
+            prompt: prompt.slice(0, 2048),
+            steps: Math.min(8, Math.max(1, Math.round(payload.steps || 6))),
           }),
         });
 
