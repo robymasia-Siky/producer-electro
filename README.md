@@ -11,7 +11,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Ollama](https://img.shields.io/badge/Ollama-100%25_Local-000000?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
 [![ACE-Step.cpp](https://img.shields.io/badge/ACE--Step.cpp-Beta_Testing-10B981?style=for-the-badge)](https://github.com/ServeurpersoCom/acestep.cpp)
-[![Tests](https://img.shields.io/badge/Tests-49%2F49_Passing-10B981?style=for-the-badge)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-52%2F52_Passing-10B981?style=for-the-badge)](tests/)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=for-the-badge)](LICENSE)
 
 *Desktop studio software for Windows &amp; macOS designed like a Dark Hardware DAW Rack — turning musical, sound-design, and mastering decisions into surgical prompts &amp; isolated stems for **Suno v6** / **Udio**, local offline **48kHz WAV synthesis via `acestep.cpp`**, and real **WAV Audio Clips, MIDI tracks, native instruments, Mix/Master chains, and Envelopes inside Ableton Live**.*
@@ -63,6 +63,16 @@ Sintetizza file **WAV 48kHz** 100% in locale sulla tua GPU/CPU (zero crediti Sun
   - Estrae automaticamente **BPM**, **Key/Scale** (Krumhansl-Schmuckler FFT / `librosa`), **durata**, **sample rate**, **RMS / Peak dBFS**, **Dynamic Range**, **Spectral Centroid Hz** e **Brightness/Energy**, compilando **sidecar `.txt` e `dataset.json`** (con hardlink zero-consumo-disco sullo stesso volume).
 - **1-Click Autonomous LoRA / LoKR Trainer (`Side-Step` + RTX 4060 8 GB Safe):**
   - Un solo pulsante **(`1-Click: Analizza + Dataset + Addestra Modello LoRA`)** libera la VRAM di Ollama e `ace-server`, prepara `.venv-sidestep` + checkpoint `ACE-Step/Ace-Step1.5` se assenti, esegue `preprocess` -> `analyze` -> `train` (`batch-size 1`, `grad-accum 4`, `gradient-checkpointing`, `offload-encoder`, `adamw8bit`, `chunk-duration 60`), installa l'adapter (**LoRA**, **LoKR**, **DoRA**, **LoHA** o **OFT**) in `acestep/adapters/` e lo rende subito usabile tramite dropdown + slider **`adapter_scale` (`0.00–1.50`)**.
+
+### 5. Doppio Motore Audio (`ACE-Step 1.5` + `ACE Music V1 Flash`) &amp; Setup con Reload (Beta)
+- **Selettore Doppio Motore in Tab 6:** puoi scegliere in qualsiasi momento tra **`ACE-Step 1.5 (acestep.cpp)`** (ideale per Stems `Lego`/`Extract`, `Cover`, `Repaint` e LoRA personalizzate) e **`ACE Music V1 Flash (2B Looped)`** (servizio `:23765` per brani completi **48kHz stereo fino a 10 minuti**, qualità vocale top e generazione opzionale della **partitura ABC**).
+- **Installazione 1-Click + Barre di Avanzamento + Reload Automatico:** **`Installa Tutto ACE-Step (Binario + Core)`** e **`Installa ACE Music V1 Flash (1-Click)`** mostrano barre di avanzamento in tempo reale (MB scaricati + compilazione C++), spunte verdi di verifica e ricaricano automaticamente il software sullo stesso tab pronti per generare.
+
+### 6. Generatore Immagini &amp; Cover Art (Locale GPU Illimitato + Cloud Personale) (Beta)
+- **Integrato in Output Console (`Cover Art Prompt`) e Producer AI Chat:**
+  - Clicca **`Genera Cover Art`** sotto il prompt copertina generato dal software, oppure chiedi direttamente nella **Producer AI Chat** (es. *"crea una copertina neon futuristica per questa traccia"*).
+  - **Motore Locale Illimitato (`SDXL-Turbo` su RTX GPU):** 100% offline, zero limiti giornalieri, installabile in 1 click con cpu-offload sicuro per 8 GB VRAM.
+  - **Cloud Personale BYOK (Zero Credenziali su GitHub):** configura il tuo account **Cloudflare Workers AI (`flux-1-schnell`)**, **Hugging Face (`FLUX.1-schnell`)** o **OpenAI / Custom API**; le chiavi restano salvate **solo sul tuo PC** (`localStorage` o file privato locale fuori dal repo).
 
 ---
 
@@ -142,7 +152,8 @@ Il nostro modello locale (**`producer-ai-pro`** basato su QLoRA + conoscenze da 
 | **255+ World Instruments &amp; Drag-and-Drop Priority** | 10 global categories with inline **Mix Roles**, **AI Smart Select** (full-catalog exploration), and **Drag &amp; Drop** ordering. |
 | **15-Module Mix &amp; Mastering Console + Clash Advisor** | Active/Bypass processors with real-time **Frequency Clash Advisor** and **Web Audio Groove &amp; Camelot Scale Preview**. |
 | **Suno v6 Engine, IntroStyle &amp; Studio Bridge** | **Stem-Layer Mode**, **IntroStyle** anti-repeat selector, square-bracket `[...]` enforcement, **EP Pack**, and instant **Invia a Suno**. |
-| **Local `acestep.cpp` Audio Engine + LoRA Trainer (Beta)** | Offline 48kHz WAV synthesis (`text2music`, `cover`/`cover-nofsq`, `repaint`, `lego`, `extract`, `complete`), live `producer-ai-pro` Prompt &amp; Metatags bridge, LoRA/LoKR `--adapters` + `adapter_scale`, unlimited WAV analyzer &amp; 1-click Side-Step LoRA trainer. |
+| **Dual Local Audio Engines (`ACE-Step 1.5` + `ACE Music V1 Flash`) &amp; LoRA Trainer** | Offline 48kHz WAV synthesis (`text2music`, `cover`, `repaint`, `lego`, `extract`, `complete`), **ACE Music V1 Flash** (`:23765` + ABC score), live `producer-ai-pro` Prompt &amp; Metatags bridge, unlimited WAV analyzer &amp; 1-click Side-Step LoRA trainer. |
+| **Cover Art Image Studio (Local RTX + Personal Cloud BYOK)** | Generates 1:1 album artwork from **Output Console** or **Producer AI Chat** via unlimited local **SDXL-Turbo** or personal **Cloudflare Workers AI (`flux-1-schnell`) / Hugging Face / OpenAI** keys stored privately on your PC. |
 | **Ableton Live Bridge (TCP :9877)** | 1-click Remote Script installer, direct `.wav` clip import (`create_audio_clip`), Suno Audio Stem tracks, **MIDI tracks &amp; native instruments**, **Mix/Master chains**, and **Envelopes**. |
 | **Continual QLoRA Training (`1.092+` Examples)** | **👍 / 👎 Feedback** + Cloudflare Community Sync + **`TRAIN_QLORA.bat`** resuming `producer-ai-pro` LoRA adapter + auto-download from GitHub Release `v1.0.0`. |
 
@@ -155,7 +166,8 @@ flowchart LR
   UI["Dark Studio React 19 UI\n(Chat, 6 Studio Racks, WebAudio Player)"] --> IPC["Electron Preload\nTyped contextBridge"]
   IPC --> Main["Electron Main Process\n(Splash + Window + Bridges)"]
   Main --> Ollama["Local Ollama Engine\n(producer-ai-pro / producer-ai)"]
-  Main --> AceStep["Local acestep.cpp Server\n(GGML WAV Synth :8085)"]
+  Main --> AceStep["Local ACE-Step 1.5 (:8085)\n& ACE Music V1 Flash (:23765)"]
+  Main --> CoverArt["Cover Art Studio\n(Local SDXL-Turbo + Private Cloud BYOK)"]
   Main --> Brain["Deterministic Producer Brain\n& 50-Artist Top Hits Engine"]
   Brain --> Output["Suno v6 / Udio Prompt\n+ Stems + EP Pack + QLoRA JSONL"]
   Output -->|1-Click Instant Autofill| SunoBridge["Integrated Suno Studio Bridge\n(suno.com/create)"]
@@ -184,7 +196,7 @@ npm run dev
 ```
 
 ### Windows One-Click Test &amp; Launch / QLoRA Continual Training
-- Double-click **`TEST_FUNZIONALITA.bat`** to run all **49 tests**, TypeScript checks, production build, and launch the desktop app.
+- Double-click **`TEST_FUNZIONALITA.bat`** to run all **52 tests**, TypeScript checks, production build, and launch the desktop app.
 - Double-click **`TRAIN_QLORA.bat`** to rebuild the **1,092-example Master Producer dataset** and continue fine-tuning `producer-ai-pro` on your RTX GPU.
 
 ---

@@ -118,9 +118,10 @@ Il modello locale (`producer-ai` / `producer-pro`) integra regole tecniche da in
 
 Nel tab **`6. ACE-Step Audio`** puoi generare musica audio reale **WAV 48kHz** 100% offline sulla tua GPU/CPU usando `acestep.cpp` gestito automaticamente in background:
 
-1. **Setup in 1 Clic:**
-   - Premi **`Installa Binario C++ (ace-server)`** per compilare `ace-server.exe` in locale.
-   - Premi **`Scarica Modelli Core (3.5 GB)`** (Turbo DiT + VAE + Text Encoder); facoltativamente scarica **`+ Base`** (`1.6 GB`) per i task *Lego / Extract / Complete* e **`+ LM 1.7B`** (`1.9 GB`) per il Chain-of-Thought musicale a 5Hz.
+1. **Setup in 1 Clic con Barre di Avanzamento & Reload Automatico:**
+   - Premi **`Installa Tutto ACE-Step (Binario + Core)`** (oppure i pulsanti singoli **`Solo Binario C++`** e **`Solo Modelli Core`**) per compilare `ace-server.exe` e scaricare i modelli `.gguf` con barra di avanzamento in tempo reale e spunte verdi di verifica.
+   - Una volta completati binario e modelli Core, il software avvia il server in background ed esegue automaticamente un **reload dell'interfaccia** tornando direttamente sul tab **ACE-Step Audio** pronto per creare in locale.
+   - Facoltativamente scarica **`+ Base`** (`1.6 GB`) per i task *Lego / Extract / Complete* e **`+ LM 1.7B`** (`1.9 GB`) per il Chain-of-Thought musicale a 5Hz.
    - Scegli in modo permanente la cartella di salvataggio con **`Scegli Destinazione WAV`**.
 2. **Input Live da Producer-AI Pro → ACE-Step:**
    - Il riquadro mostra in tempo reale (e rende modificabili al volo) **`Prompt Stile / Sound Design (caption)`** e **`Metatags Struttura & Testo (lyrics)`** generati da `producer-ai-pro`.
@@ -157,4 +158,35 @@ Sempre dentro il tab **`6. ACE-Step Audio`**, la sezione **`Dataset WAV Illimita
 
 - **Download Automatico al Primo Avvio:** quando Ollama è attivo all'avvio di Producer Electro e `producer-ai-pro` non è ancora presente, l'app lo scarica e lo registra automaticamente dalla GitHub Release `v1.0.0`.
 - **Addestramento Continuo (`TRAIN_QLORA.bat`):** ricostruisce l'intero dataset unificato (`1.092+` esempi tra stili mondiali, *Top Hits*, ingegneria del suono e tuoi *Gold Examples* locali) e **riprende l'addestramento dall'adapter LoRA precedente**, evolvendo `producer-ai-pro` nel tempo senza cancellare o dimenticare il know-how già acquisito.
-- **Test & Avvio Rapido (`TEST_FUNZIONALITA.bat`):** verifica tutti i **49 test automatici**, TypeScript check e build prima di avviare il software desktop.
+- **Test & Avvio Rapido (`TEST_FUNZIONALITA.bat`):** verifica tutti i **52 test automatici**, TypeScript check e build prima di avviare il software desktop.
+
+---
+
+## 15. ACE Music V1 Flash (2B Looped · 48kHz Streaming + Notazione ABC)
+
+Nel tab **`6. ACE-Step Audio`** puoi commutare il selettore in alto da **`ACE-Step 1.5 (acestep.cpp)`** a **`ACE Music V1 Flash (2B Looped)`**:
+
+1. **Quando usare ACE Music V1 Flash vs ACE-Step 1.5:**
+   - Usa **ACE Music V1 Flash** per generare interi brani **48kHz stereo** (fino a 10 minuti) con massima qualità vocale, aderenza al prompt di `producer-ai-pro` e **partitura ABC** opzionale (spunta *Genera prima la partitura musicale in notazione ABC*).
+   - Usa **ACE-Step 1.5** quando vuoi **Stems (`Lego`, `Extract`)**, **`Cover / Remix` diretto da WAV**, **`Repaint`** o i tuoi **modelli LoRA/LoKR** addestrati dal Trainer.
+2. **Installazione e Avvio Servizio (`127.0.0.1:23765`):**
+   - Premi **`Installa ACE Music V1 Flash (1-Click)`** (mostra la barra di avanzamento) e poi **`Avvia Flash (:23765)`**.
+   - Prima della generazione, Producer Electro libera automaticamente la VRAM GPU di Ollama e `ace-server` così la **RTX 4060 (8 GB)** viene dedicata interamente a Flash.
+   - Il file `.wav` risultante si ascolta nel player integrato e si può inviare direttamente in **Ableton Live**.
+
+---
+
+## 16. Generatore Immagini & Cover Art (Locale RTX GPU + Cloud Personale Privato)
+
+Producer Electro genera automaticamente copertine quadrate per i tuoi brani/EP in due punti:
+
+1. **Dall'Output Console (sotto `Cover Art Prompt`):**
+   - Modifica se vuoi il prompt visivo creato dal software e clicca **`Genera Cover Art`**.
+   - **Motore Locale Illimitato (`Locale RTX GPU · SDXL-Turbo`):** clicca **`Installa Motore Locale (~3.5 GB)`** la prima volta; genera copertine 100% offline sulla tua GPU con **zero limiti giornalieri**.
+   - **Motore Cloud Personale (`BYOK — Solo sul tuo PC`):** clicca **`Cloud Keys`** e scegli:
+     - **Cloudflare AI (`flux-1-schnell`)**: inserisci il tuo **Cloudflare Account ID** e **Workers AI Token** (circa ~40 immagini/giorno gratis sul tuo account personale).
+     - **Hugging Face (`FLUX.1-schnell`)**: inserisci il tuo `HF Token`.
+     - **OpenAI / Custom API**: inserisci Endpoint, Modello (`dall-e-3` / `gpt-image-1`) e API Key.
+   - Tutte le chiavi restano **esclusivamente sul tuo PC** (`localStorage` o file locale privato `%APPDATA%\producer-electro\cover-cloud.json`), mai pubblicate su GitHub.
+2. **Dalla Producer AI Chat:**
+   - Scrivi direttamente in chat richieste come *"crea una copertina cyberpunk neon per questa traccia"* o *"genera un'immagine dark minimal techno"*: la chat genera la Cover Art usando il motore scelto e la mostra in anteprima con il tasto **`Salva PNG`** (salva anche nella cartella `Documents/Producer Electro/Cover Art`).
