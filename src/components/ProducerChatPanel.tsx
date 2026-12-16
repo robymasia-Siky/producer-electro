@@ -21,6 +21,12 @@ import {
   saveEngineerLesson,
   type EngineerLesson,
 } from '../utils/engineerMemory.ts';
+import {
+  buildChatCoverPrompt,
+  isChatImageRequest,
+  loadCoverArtCloudSettings,
+  loadCoverArtEngine,
+} from '../utils/coverArtSettings.ts';
 import type { ProducerConfig } from '../types/producer.ts';
 
 interface AbletonPlanItem {
@@ -46,6 +52,11 @@ interface ChatUiMessage {
   awaitingConfirmation?: boolean;
   abletonPlans?: AbletonPlanItem[];
   abletonExecuted?: string;
+  coverArtImage?: {
+    imageBase64: string;
+    mimeType?: string;
+    filePath?: string;
+  };
   vote?: 'up' | 'down';
 }
 
@@ -244,14 +255,40 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
         }
       }
 
+      let coverArtImage: ChatUiMessage['coverArtImage'];
+      let coverErrorNote = '';
+      if (isChatImageRequest(text) && window.electronAPI?.generateCoverArt) {
+        const imgPrompt = buildChatCoverPrompt(text, updatedConfig);
+        const imgRes = await window.electronAPI.generateCoverArt({
+          prompt: imgPrompt,
+          engine: loadCoverArtEngine(),
+          width: 768,
+          height: 768,
+          steps: 4,
+          activeOllamaModel: updatedConfig.ollamaModel,
+          cloudSettings: loadCoverArtCloudSettings(),
+        });
+        if (imgRes.ok && imgRes.imageBase64) {
+          coverArtImage = {
+            imageBase64: imgRes.imageBase64,
+            mimeType: imgRes.mimeType,
+            filePath: imgRes.filePath,
+          };
+          actions.push(`Cover Art creata (${imgRes.engineUsed})`);
+        } else if (imgRes.error) {
+          coverErrorNote = `\n\n[Cover Art]: ${imgRes.error}`;
+        }
+      }
+
       const assistantId = `a-${Date.now()}`;
       const assistantMsg: ChatUiMessage = {
         id: assistantId,
         role: 'assistant',
-        content: res.reply,
+        content: `${res.reply}${coverErrorNote}`,
         actions,
         awaitingConfirmation: Boolean(res.awaitingConfirmation),
         abletonPlans: res.abletonTracks,
+        coverArtImage,
       };
       setMessages((prev) => [...prev, assistantMsg]);
       void speakNeural(res.reply);
@@ -483,6 +520,25 @@ export const ProducerChatPanel: React.FC<ProducerChatPanelProps> = ({
                     <p className="font-mono text-[10px] text-emerald-300">
                       ✓ {m.abletonExecuted}
                     </p>
+                  )}
+                </div>
+              )}
+
+              {m.coverArtImage?.imageBase64 && (
+                <div className="mt-2 rounded-lg border border-amber-500/40 bg-black p-2 space-y-1.5">
+                  <img
+                    src={`data:${m.coverArtImage.mimeType || 'image/png'};base64,${m.coverArtImage.imageBase64}`}
+                    alt="Generated Cover Art"
+                    className="w-full max-w-[260px] rounded object-contain"
+                  />
+                  {m.coverArtImage.filePath && (
+                    <button
+                      type="button"
+                      onClick={() => void window.electronAPI?.saveCoverArtAs?.(m.coverArtImage!.filePath!)}
+                      className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-mono text-[10px] cursor-pointer"
+                    >
+                      Salva PNG
+                    </button>
                   )}
                 </div>
               )}

@@ -33,6 +33,7 @@ import {
   STEM_LAYER_SPECS,
 } from '../utils/producerBrain.ts';
 import { EpPackModal } from './EpPackModal.tsx';
+import { CoverArtStudioPanel } from './CoverArtStudioPanel.tsx';
 import type {
   EpReleasePack,
   FeedbackVote,
@@ -646,6 +647,10 @@ export const OutputConsole: React.FC<OutputConsoleProps> = ({
               <p className="text-[11px] text-amber-100/85 leading-relaxed select-all">
                 {result.coverArtPrompt}
               </p>
+              <CoverArtStudioPanel
+                prompt={result.coverArtPrompt}
+                activeOllamaModel={config.ollamaModel}
+              />
             </div>
           )}
 

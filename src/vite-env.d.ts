@@ -16,6 +16,12 @@ import type {
   WavTrackAnalysis,
 } from './types/acestep.ts';
 import type {
+  CoverArtGeneratePayload,
+  CoverArtGenerateResult,
+  CoverArtLocalStatus,
+  CoverArtProgressEvent,
+} from './types/coverArt.ts';
+import type {
   ConceptSparkOption,
   GeneratedPromptResult,
   LearnedExample,
@@ -228,6 +234,12 @@ export interface ElectronAPI {
   cancelAceStepTraining: () => Promise<{ ok: boolean }>;
   openAceStepTrainerDir: (kind: 'datasets' | 'adapters' | 'runs') => Promise<{ ok: boolean; dir: string }>;
   onAceStepTrainerProgress: (listener: (ev: AceStepTrainerProgressEvent) => void) => () => void;
+  getCoverArtStatus: () => Promise<CoverArtLocalStatus>;
+  setupCoverArtLocal: () => Promise<{ ok: boolean; status?: CoverArtLocalStatus; error?: string }>;
+  generateCoverArt: (payload: CoverArtGeneratePayload) => Promise<CoverArtGenerateResult>;
+  saveCoverArtAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
+  openCoverArtDir: () => Promise<{ ok: boolean; dir: string }>;
+  onCoverArtProgress: (listener: (ev: CoverArtProgressEvent) => void) => () => void;
 }
 
 declare global {

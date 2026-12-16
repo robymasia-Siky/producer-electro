@@ -21,6 +21,11 @@ import {
   extractArrangementStructureSummary,
   prepareAceStepPromptInputs,
 } from '../src/utils/aceStepPromptBridge.ts';
+import {
+  buildChatCoverPrompt,
+  isChatImageRequest,
+} from '../src/utils/coverArtSettings.ts';
+import type { ProducerConfig } from '../src/types/producer.ts';
 
 test('buildAceStepRequestBody builds valid payloads for text2music, cover, repaint, and lego', () => {
   const models = ['acestep-v15-turbo-Q8_0.gguf', 'acestep-v15-base-Q5_K_M.gguf'];
@@ -474,4 +479,19 @@ test('buildAceFlashRequestBody builds ACE-Music-V1-Flash /api/sessions payload c
   });
   assert.equal(vocal.lyrics, '[Verse 1]\nSotto le luci del club');
   assert.equal(vocal.language, 'it');
+});
+
+test('Cover Art chat intent detection and prompt builder work cleanly', () => {
+  assert.equal(isChatImageRequest('Crea una copertina cyberpunk con neon blu per questa traccia'), true);
+  assert.equal(isChatImageRequest('Genera un’immagine futuristica per il mio EP'), true);
+  assert.equal(isChatImageRequest('Imposta Melodic Techno a 126 BPM in F minor'), false);
+
+  const cfg = {
+    subGenre: 'Melodic Techno',
+    moods: ['Dark', 'Hypnotic'],
+    concept: 'Analog neon club',
+  } as ProducerConfig;
+  const prompt = buildChatCoverPrompt('crea una copertina neon futuristica con piramide', cfg);
+  assert.ok(prompt.includes('neon futuristica con piramide'));
+  assert.ok(prompt.includes('Melodic Techno'));
 });

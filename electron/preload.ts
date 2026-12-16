@@ -80,6 +80,14 @@ export interface ElectronAPI {
   onAceStepTrainerProgress: (
     listener: (ev: { stage: string; progress: number; message: string; logLine?: string }) => void
   ) => () => void;
+  getCoverArtStatus: () => Promise<unknown>;
+  setupCoverArtLocal: () => Promise<unknown>;
+  generateCoverArt: (payload: unknown) => Promise<unknown>;
+  saveCoverArtAs: (sourcePath: string) => Promise<{ saved: boolean; filePath?: string }>;
+  openCoverArtDir: () => Promise<{ ok: boolean; dir: string }>;
+  onCoverArtProgress: (
+    listener: (ev: { scope: string; pct: number; message: string; completed?: boolean }) => void
+  ) => () => void;
 }
 
 const api: ElectronAPI = {
@@ -164,6 +172,19 @@ const api: ElectronAPI = {
     ) => listener(ev);
     ipcRenderer.on('acestep-trainer:progress', handler);
     return () => ipcRenderer.removeListener('acestep-trainer:progress', handler);
+  },
+  getCoverArtStatus: () => ipcRenderer.invoke('cover:status'),
+  setupCoverArtLocal: () => ipcRenderer.invoke('cover:setup-local'),
+  generateCoverArt: (payload) => ipcRenderer.invoke('cover:generate', payload),
+  saveCoverArtAs: (sourcePath) => ipcRenderer.invoke('cover:save-as', sourcePath),
+  openCoverArtDir: () => ipcRenderer.invoke('cover:open-dir'),
+  onCoverArtProgress: (listener) => {
+    const handler = (
+      _event: unknown,
+      ev: { scope: string; pct: number; message: string; completed?: boolean }
+    ) => listener(ev);
+    ipcRenderer.on('cover:progress', handler);
+    return () => ipcRenderer.removeListener('cover:progress', handler);
   },
 };
 

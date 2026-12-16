@@ -6,12 +6,14 @@ import { LocalLlmClient } from './ollama/localLlmClient';
 import { AceStepManager, type AceStepModelBundle } from './acestep/aceStepManager';
 import { AceFlashManager } from './acestep/aceFlashManager';
 import { AceStepTrainerManager } from './acestep/aceStepTrainer';
+import { CoverArtManager } from './cover/coverArtManager';
 import type {
   AceFlashGeneratePayload,
   AceStepGeneratePayload,
   AceStepTrainPayload,
   WavTrackAnalysis,
 } from '../src/types/acestep';
+import type { CoverArtGeneratePayload } from '../src/types/coverArt';
 import { openSunoBridge, type SunoBridgePayload } from './suno/sunoBridge';
 import { closeSplashWindow, createSplashWindow, updateSplashProgress } from './splash';
 import {
@@ -32,6 +34,7 @@ const llmClient = new LocalLlmClient();
 const aceStepManager = new AceStepManager();
 const aceFlashManager = new AceFlashManager(aceStepManager);
 const aceStepTrainer = new AceStepTrainerManager(aceStepManager);
+const coverArtManager = new CoverArtManager(aceStepManager);
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -505,3 +508,35 @@ ipcMain.handle(
     return { ok: true, dir };
   }
 );
+
+ipcMain.handle('cover:status', () => coverArtManager.getStatus());
+ipcMain.handle('cover:setup-local', () =>
+  coverArtManager.setupLocalEngine((ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cover:progress', ev);
+    }
+  })
+);
+ipcMain.handle('cover:generate', (_event, payload: CoverArtGeneratePayload) =>
+  coverArtManager.generateImage(payload, (ev) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cover:progress', ev);
+    }
+  })
+);
+ipcMain.handle('cover:save-as', async (_event, sourcePath: string) => {
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const res = await dialog.showSaveDialog(win ?? undefined!, {
+    defaultPath: path.basename(sourcePath),
+    filters: [{ name: 'PNG Image (.png)', extensions: ['png'] }],
+  });
+  if (res.canceled || !res.filePath) return { saved: false };
+  await fs.copyFile(sourcePath, res.filePath);
+  return { saved: true, filePath: res.filePath };
+});
+ipcMain.handle('cover:open-dir', async () => {
+  const dir = coverArtManager.getOutputDir();
+  await fs.mkdir(dir, { recursive: true });
+  await shell.openPath(dir);
+  return { ok: true, dir };
+});

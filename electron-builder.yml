@@ -13,6 +13,8 @@ extraResources:
     to: ableton-remote-script
   - from: scripts/analyze_wav_dataset.py
     to: scripts/analyze_wav_dataset.py
+  - from: scripts/generate_cover_art.py
+    to: scripts/generate_cover_art.py
 win:
   target:
     - target: nsis
