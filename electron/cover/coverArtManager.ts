@@ -62,7 +62,8 @@ export class CoverArtManager {
     try {
       const fp = this.getPrivateCloudFile();
       if (!fs.existsSync(fp)) return {};
-      return JSON.parse(fs.readFileSync(fp, 'utf8')) as {
+      const raw = fs.readFileSync(fp, 'utf8').replace(/^\uFEFF/, '');
+      return JSON.parse(raw) as {
         cloudflareAccountId?: string;
         cloudflareApiToken?: string;
         huggingfaceToken?: string;

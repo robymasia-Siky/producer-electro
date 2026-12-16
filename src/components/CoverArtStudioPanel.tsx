@@ -77,7 +77,9 @@ export const CoverArtStudioPanel: React.FC<CoverArtStudioPanelProps> = ({
     setEngine(next);
     saveCoverArtEngine(next);
     setErrorMsg(null);
-    if (next !== 'local-sdxl') {
+    if (next === 'cloudflare-flux' && localStatus?.hasPrivateCloudflare) {
+      setShowCloudConfig(false);
+    } else if (next !== 'local-sdxl') {
       setShowCloudConfig(true);
     }
   };
